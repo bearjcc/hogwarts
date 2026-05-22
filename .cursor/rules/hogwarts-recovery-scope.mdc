@@ -1,0 +1,14 @@
+---
+description: Recovery rules for Hogwarts Battle agents
+alwaysApply: true
+---
+
+# Hogwarts Recovery Scope
+
+- This is recovery of a Godot card game, not permission to rewrite the game.
+- Preserve working patterns from `addons/deckbuilder-framework/` unless there is measured evidence they cannot fit.
+- Framework-first: extend `Card`/`Deck`; do not rebuild card input from scratch.
+- Do not delete scenes, demo framework files, card assets, rules data, or tests without explicit user approval.
+- First playable invariant: main menu buttons, hand cards, market cards, villain focus/attack, Play All, and End Turn must click.
+- Keep layout aligned to `docs/mockups/hogwarts-game-screen-mockup.html` and `ui/layout/game_screen_metrics.gd`.
+- Future agents must inspect existing Godot scenes/scripts before proposing architecture.

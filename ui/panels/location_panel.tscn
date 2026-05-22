@@ -1,0 +1,74 @@
+[gd_scene load_steps=2 format=3 uid="uid://location_panel_01"]
+
+[ext_resource type="Script" path="res://ui/panels/location_panel.gd" id="1"]
+
+[node name="LocationPanel" type="Control"]
+layout_mode = 3
+anchors_preset = 0
+script = ExtResource("1")
+
+[node name="Background" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.08, 0.04, 0.14, 0.6)
+
+[node name="WarningGlow" type="ColorRect" parent="."]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(1, 0.1, 0.1, 0.15)
+z_index = -1
+
+[node name="HBoxContainer" type="HBoxContainer" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 10.0
+offset_top = 10.0
+offset_right = -10.0
+offset_bottom = -10.0
+
+[node name="LocationCardContainer" type="MarginContainer" parent="HBoxContainer"]
+custom_minimum_size = Vector2(190, 260)
+
+[node name="InfoPanel" type="VBoxContainer" parent="HBoxContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="LocationNameLabel" type="Label" parent="HBoxContainer/InfoPanel"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+theme_override_colors/font_color = Color(0.94, 0.9, 0.83, 1)
+text = "Location Name"
+
+[node name="HSeparator" type="HSeparator" parent="HBoxContainer/InfoPanel"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 8)
+
+[node name="ControlLabel" type="Label" parent="HBoxContainer/InfoPanel"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.7, 0.65, 0.6, 1)
+text = "Control Tokens:"
+
+[node name="ControlTokenContainer" type="HBoxContainer" parent="HBoxContainer/InfoPanel"]
+layout_mode = 2
+
+[node name="ControlProgress" type="ProgressBar" parent="HBoxContainer/InfoPanel"]
+custom_minimum_size = Vector2(0, 20)
+layout_mode = 2
+max_value = 5.0
+value = 0.0
+show_percentage = false
+
+[node name="HSeparator2" type="HSeparator" parent="HBoxContainer/InfoPanel"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 8)
+
+[node name="DarkArtsCountLabel" type="Label" parent="HBoxContainer/InfoPanel"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.6, 0.6, 0.6, 1)
+text = "Dark Arts per turn: 1"

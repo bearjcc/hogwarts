@@ -1,0 +1,41 @@
+[gd_scene load_steps=2 format=3 uid="uid://market_panel_01"]
+
+[ext_resource type="Script" path="res://ui/panels/market_panel.gd" id="1"]
+
+[node name="MarketPanel" type="Control"]
+layout_mode = 3
+anchors_preset = 0
+size_flags_horizontal = 8
+size_flags_vertical = 4
+script = ExtResource("1")
+
+[node name="MarketRack" type="PanelContainer" parent="."]
+layout_mode = 2
+size_flags_horizontal = 0
+size_flags_vertical = 0
+
+[node name="CornerLabel" type="Label" parent="MarketRack"]
+layout_mode = 2
+size_flags_horizontal = 8
+theme_override_font_sizes/font_size = 9
+theme_override_colors/font_color = Color(0.79, 0.64, 0.15, 1)
+text = "DIAGON ALLEY"
+horizontal_alignment = 2
+
+[node name="MarketBody" type="CenterContainer" parent="MarketRack"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="GridContainer" type="GridContainer" parent="MarketRack/MarketBody"]
+layout_mode = 2
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 8
+columns = 2
+
+[node name="DeckCountLabel" type="Label" parent="MarketRack"]
+visible = false
+layout_mode = 2
+theme_override_font_sizes/font_size = 10
+theme_override_colors/font_color = Color(0.48, 0.45, 0.41, 1)
+text = ""
+horizontal_alignment = 2

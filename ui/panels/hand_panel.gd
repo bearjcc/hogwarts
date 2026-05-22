@@ -22,8 +22,13 @@ var _inplay_h: float = 110.0
 
 @onready var hand_zone: Control = $HandZone
 @onready var in_play_strip: HBoxContainer = $HandZone/InPlayStrip
-@onready var cards_container: HBoxContainer = $HandZone/HandRow
+@onready var hand_deck: Deck = $HandZone/HandDeck
 @onready var in_play_label: Label = $HandZone/InPlayLabel
+
+## Legacy alias for tests and game_screen.
+var cards_container: Node:
+	get:
+		return hand_deck
 
 
 func _ready() -> void:
@@ -31,9 +36,8 @@ func _ready() -> void:
 	clip_contents = false
 	if hand_zone:
 		hand_zone.clip_contents = false
-	if cards_container:
-		cards_container.add_theme_constant_override("separation", 0)
-		cards_container.alignment = BoxContainer.ALIGNMENT_CENTER
+	if hand_deck:
+		hand_deck.card_clicked.connect(_on_deck_card_clicked)
 	if in_play_strip:
 		in_play_strip.add_theme_constant_override("separation", 0)
 		in_play_strip.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -55,8 +59,9 @@ func _apply_strip_anchors() -> void:
 	var zone_h: float = hand_zone.size.y
 	if zone_h < 1.0:
 		return
-	cards_container.offset_top = -_hand_row_h
-	cards_container.offset_bottom = 0.0
+	hand_deck.offset_top = -_hand_row_h
+	hand_deck.offset_bottom = 0.0
+	hand_deck.hand_row_h = _hand_row_h
 	var inplay_visible: bool = not _in_play_displays.is_empty()
 	if in_play_strip:
 		in_play_strip.offset_top = -( _hand_row_h + 4.0 + (_inplay_h if inplay_visible else 0.0))
@@ -67,7 +72,7 @@ func _apply_strip_anchors() -> void:
 
 
 func hand_row_missing() -> bool:
-	return hand_zone == null or cards_container == null
+	return hand_zone == null or hand_deck == null
 
 
 func display_hand(card_data_list: Array, instance_ids: Array) -> void:
@@ -91,10 +96,8 @@ func display_in_play(card_data_list: Array, instance_ids: Array) -> void:
 func clear_hand() -> void:
 	_card_displays.clear()
 	_selected_index = -1
-	if cards_container:
-		for child in cards_container.get_children():
-			cards_container.remove_child(child)
-			child.queue_free()
+	if hand_deck:
+		hand_deck.clear_cards()
 
 
 func _clear_in_play() -> void:
@@ -116,8 +119,8 @@ func remove_card(instance_id: String) -> void:
 		if _card_displays[i].get_card_instance_id() == instance_id:
 			var card: Control = _card_displays[i]
 			_card_displays.remove_at(i)
-			if cards_container:
-				cards_container.remove_child(card)
+			if hand_deck:
+				hand_deck.remove_hogwarts_card(card)
 				card.queue_free()
 			if _selected_index == i:
 				_selected_index = -1
@@ -166,9 +169,8 @@ func _notification(what: int) -> void:
 
 
 func _add_hand_card(card_data: Dictionary, instance_id: String) -> void:
-	var card_display: Control = CARD_SCENE.instantiate()
-	cards_container.add_child(card_display)
-	card_display.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var card_display: Card = CARD_SCENE.instantiate() as Card
+	hand_deck.add_hogwarts_card(card_display)
 	card_display.set_display_mode(CardSceneScript.DisplayMode.ART_NO_CHROME)
 	card_display.set_hover_lift(false)
 	card_display.setup(card_data, instance_id)
@@ -196,30 +198,11 @@ func _add_in_play_card(card_data: Dictionary, instance_id: String) -> void:
 
 
 func _layout_hand() -> void:
-	if hand_row_missing() or _card_displays.is_empty():
+	if hand_row_missing():
 		return
-	var n: int = _card_displays.size()
-	var card_h: float = _hand_row_h
-	var card_w: float = card_h * PORTRAIT_W_OVER_H
-	var container_w: float = cards_container.size.x
-	if container_w > 1.0 and n * card_w > container_w:
-		card_w = container_w / float(n)
-	for i in range(n):
-		var card: Control = _card_displays[i]
-		var sz := Vector2(card_w, card_h)
-		if card.has_method("fit_to_size"):
-			card.fit_to_size(sz)
-		else:
-			card.custom_minimum_size = sz
-			card.size = sz
-		card.scale = Vector2.ONE
-		card.pivot_offset = Vector2(card_w * 0.5, card_h)
-		card.position.y = SELECT_LIFT if i == _selected_index else 0.0
-		if i == _selected_index:
-			card.set_highlight(true, Color(0.37, 0.81, 0.48, 1))
-		else:
-			card.set_highlight(false)
-		card.z_index = 2 if i == _selected_index else 0
+	hand_deck.hand_row_h = _hand_row_h
+	hand_deck.selected_index = _selected_index
+	hand_deck.relayout()
 
 
 func _layout_in_play() -> void:
@@ -260,6 +243,12 @@ func _update_in_play_label() -> void:
 	_apply_strip_anchors()
 
 
+func _on_deck_card_clicked(card: Card) -> void:
+	if not _is_interactive:
+		return
+	_on_card_clicked(card)
+
+
 func _on_card_clicked(card: Control) -> void:
 	if not _is_interactive:
 		return
@@ -267,7 +256,7 @@ func _on_card_clicked(card: Control) -> void:
 	if index == -1:
 		return
 	if _selected_index == index:
-		_deselect_current()
+		card_play_requested.emit(card)
 	else:
 		_deselect_current()
 		_selected_index = index
@@ -276,7 +265,7 @@ func _on_card_clicked(card: Control) -> void:
 	_layout_hand()
 
 
-func _on_card_double_clicked(card_data: Dictionary, instance_id: String, _card: Control) -> void:
+func _on_card_double_clicked(_card: Control, card_data: Dictionary, instance_id: String) -> void:
 	card_inspect_requested.emit(card_data, instance_id)
 
 

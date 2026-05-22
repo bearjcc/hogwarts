@@ -1,0 +1,12 @@
+---
+description: One-slice workflow and mandatory proof for Hogwarts agents
+alwaysApply: true
+---
+
+# Agent Slice Verify
+
+- One observable fix per slice; run the smallest Godot check before the next slice.
+- Report exact command and pass/fail. No "should work" without stdout evidence.
+- UI/card/input changes: headless tests plus a real interaction path when possible.
+- New warnings/errors in Godot stdout are blockers unless pre-existing and unrelated.
+- Do not rewrite `engine/` or replace `game/card_scene` without measured failure.

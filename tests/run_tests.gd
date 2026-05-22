@@ -16,9 +16,13 @@ func _ready() -> void:
 	_test_villain_replacement_waits_until_cleanup()
 	_test_purchase_to_top_of_deck_passives()
 	_test_condition_coverage_for_card_data()
+	_test_choose_one_headless_autoresolve()
 	_test_start_game_smoke()
 	_test_resume_phase_sync()
 	_test_hero_play_and_end_turn()
+	_test_card_scene_click_contract()
+	_test_hand_panel_click_contract()
+	await _test_game_screen_ui_smoke()
 	_print_summary()
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -310,6 +314,26 @@ func _conditional_gain_attack(condition: Dictionary) -> Dictionary:
 	}
 
 
+func _test_choose_one_headless_autoresolve() -> void:
+	var gs := GameState.new()
+	var harry := GameState.PlayerState.new()
+	harry.name = "Harry"
+	harry.character_id = "harry"
+	gs.players["harry"] = harry
+	gs.current_player_id = "harry"
+	var resolver := EffectResolver.new()
+	resolver.resolve({
+		"type": "choose_one",
+		"params": {
+			"options": [
+				{"label": "Gain 2 attack", "effect": {"type": "gain_attack", "params": {"amount": 2}}},
+				{"label": "Gain 1 attack", "effect": {"type": "gain_attack", "params": {"amount": 1}}},
+			]
+		}
+	}, {"source": "test", "source_player_id": "harry"}, gs)
+	_assert_eq(harry.attack_tokens, 2, "headless choose_one auto-resolves first option")
+
+
 func _build_cleanup_turn_controller() -> TurnController:
 	var tc := TurnController.new()
 	var gs := GameState.new()
@@ -387,11 +411,129 @@ func _test_hero_play_and_end_turn() -> void:
 	_assert_eq(harry.hand.size(), hand_before - 1, "hand shrinks by one")
 	_assert_eq(harry.play_area.size(), play_before + 1, "play area grows by one")
 
-	tc.end_turn()
+	tc.phase_machine.transition_to(PhaseStateMachine.CLEANUP)
+	tc.execute_cleanup_phase()
 	_assert_false(harry.play_area.has(inst_id), "cleanup clears play area")
 	_assert_eq(harry.play_area.size(), 0, "play area empty after cleanup")
 	_assert_eq(harry.hand.size(), 6, "cleanup draws six cards")
+
+	tc.end_turn()
 	_assert_eq(tc.phase_machine.get_current_phase(), PhaseStateMachine.HERO_ACTION, "next turn reaches hero phase")
+
+
+func _test_card_scene_click_contract() -> void:
+	var scene: PackedScene = load("res://game/card_scene.tscn")
+	var card: Control = scene.instantiate()
+	add_child(card)
+	card.setup({"id": "test", "name": "Test Card"}, "test_inst")
+
+	var clicked := {"count": 0}
+	card.card_clicked.connect(func(_card: Control): clicked["count"] += 1)
+
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = true
+	card._on_gui_input(event)
+	_assert_eq(clicked["count"], 1, "interactive card emits click")
+	_assert_eq(card.mouse_filter, Control.MOUSE_FILTER_STOP, "interactive card catches mouse input")
+
+	card.set_interactive(false)
+	card._on_gui_input(event)
+	_assert_eq(clicked["count"], 1, "inactive card does not emit click")
+	_assert_eq(card.mouse_filter, Control.MOUSE_FILTER_IGNORE, "inactive card does not block clicks")
+
+	var dbl := {"count": 0}
+	card.set_interactive(true)
+	card.card_double_clicked.connect(func(_c: Control): dbl["count"] += 1)
+	card._on_gui_input(event)
+	card._on_gui_input(event)
+	_assert_eq(dbl["count"], 1, "card double-click emits card_double_clicked")
+	_assert_true(card is Card, "card_scene extends deckbuilder Card")
+
+	remove_child(card)
+	card.queue_free()
+
+
+func _test_hand_panel_click_contract() -> void:
+	var scene: PackedScene = load("res://ui/panels/hand_panel.tscn")
+	var hand: Control = scene.instantiate()
+	add_child(hand)
+	hand.display_hand([{"id": "test", "name": "Test Card"}], ["test_inst"])
+
+	var card: Control = hand.hand_deck.get_card_nodes()[0]
+	var played := {"count": 0}
+	var inspected := {"count": 0}
+	hand.card_play_requested.connect(func(_card: Control): played["count"] += 1)
+	hand.card_inspect_requested.connect(func(_data: Dictionary, _id: String): inspected["count"] += 1)
+
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = true
+	card._on_gui_input(event)
+	_assert_eq(hand.get_selected_card(), card, "hand card click selects card")
+	card._on_gui_input(event)
+	_assert_eq(inspected["count"], 1, "hand card double-click requests inspect")
+	card._last_click_time_msec = 0
+	card._on_gui_input(event)
+	_assert_eq(played["count"], 1, "selected hand card click requests play")
+	_assert_true(hand.play_selected_card(), "selected hand card can request play")
+	_assert_eq(played["count"], 2, "hand emits play request for selected card")
+
+	hand.set_interactive(false)
+	_assert_eq(card.mouse_filter, Control.MOUSE_FILTER_IGNORE, "disabled hand card does not block clicks")
+
+	remove_child(hand)
+	hand.queue_free()
+
+
+func _test_game_screen_ui_smoke() -> void:
+	GameSession.start_new_game({"game_number": 1, "hero_ids": ["harry"]})
+	var screen_scene: PackedScene = load("res://ui/screens/game_screen.tscn")
+	var screen: Control = screen_scene.instantiate()
+	add_child(screen)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	var player: GameState.PlayerState = GameSession.turn_controller.game_state.get_player("harry")
+	_assert_eq(GameSession.turn_controller.phase_machine.get_current_phase(), PhaseStateMachine.HERO_ACTION, "game screen starts in hero action")
+	_assert_true(screen._hand_panel != null and screen._hand_panel.get_child_count() > 0, "game screen has hand panel")
+	_assert_true(screen._player_zone_panel != null, "game screen has player zone panel")
+	_assert_false(screen._player_zone_panel.play_all_button.disabled, "Play All enabled in hero phase")
+	_assert_false(screen._player_zone_panel.end_turn_button.disabled, "End Turn enabled in hero phase")
+	var action_overlay: Control = screen._player_zone_panel.get_node("PlayerBand/HandZone/ActionOverlay")
+	_assert_true(action_overlay.size.y <= 40.0, "action overlay does not cover hand cards")
+	var legacy_layout: Control = screen.get_node_or_null("MainHBox")
+	_assert_true(legacy_layout == null or not legacy_layout.visible, "legacy MainHBox does not cover rebuilt board")
+
+	var hand_card: Control = screen._hand_panel.cards_container.get_child(0)
+	_assert_eq(hand_card.mouse_filter, Control.MOUSE_FILTER_STOP, "visible hand card catches clicks")
+	_assert_false(action_overlay.get_global_rect().has_point(hand_card.get_global_rect().get_center()), "hand card center is not under action overlay")
+	var click_event := InputEventMouseButton.new()
+	click_event.button_index = MOUSE_BUTTON_LEFT
+	click_event.pressed = true
+	hand_card._on_gui_input(click_event)
+	_assert_eq(screen._hand_panel.get_selected_card(), hand_card, "visible hand card click selects")
+
+	var hand_before: int = player.hand.size()
+	screen._player_zone_panel.play_all_button.emit_signal("pressed")
+	_assert_true(player.play_area.size() >= hand_before, "Play All button moves hand cards to play area")
+	_assert_eq(player.hand.size(), 0, "Play All button empties hand")
+
+	screen._player_zone_panel.end_turn_button.emit_signal("pressed")
+	_assert_true(player.hand.size() > 0, "End Turn button advances and redraws hand")
+
+	_assert_true(screen._market_panel != null, "game screen has market panel")
+	_assert_true(screen._market_panel.grid_container.get_child_count() == 6, "market renders six slots")
+	for child in screen._market_panel.grid_container.get_children():
+		_assert_true(child.custom_minimum_size.x <= 108.0, "market slot width stays capped")
+		_assert_true(child.custom_minimum_size.y <= 155.0, "market slot height stays capped")
+		if child.get_child_count() > 0:
+			var market_card: Control = child.get_child(0) as Control
+			_assert_true(market_card.size.x <= child.custom_minimum_size.x + 1.0, "market card width fits slot")
+			_assert_true(market_card.size.y <= child.custom_minimum_size.y + 1.0, "market card height fits slot")
+
+	remove_child(screen)
+	screen.queue_free()
 
 
 func _print_summary() -> void:

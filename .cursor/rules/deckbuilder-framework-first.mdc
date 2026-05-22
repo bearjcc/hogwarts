@@ -1,0 +1,13 @@
+---
+description: Use deckbuilder-framework Card/Deck as default card interaction layer
+globs: game/**/*.gd,ui/**/*.gd,addons/deckbuilder-framework/**/*.gd
+alwaysApply: false
+---
+
+# Deckbuilder Framework First
+
+- Read `addons/deckbuilder-framework/card.gd` and `deck.gd` before changing card UI, input, or drag.
+- Hogwarts cards must extend `Card` via `game/card_scene.gd`; do not replace with a fresh Control-only card.
+- Use `Deck` (or a subclass) for hand/in-play zones that need click/drag ownership; panels emit intent, `TurnController` mutates state.
+- Do not delete `addons/deckbuilder-framework/` or demo assets without explicit user approval.
+- Diverging from framework click/drag requires a one-line reason in the PR/commit message.

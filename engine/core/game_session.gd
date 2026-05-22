@@ -5,6 +5,8 @@ const SAVE_SLOT: int = 1
 const GAME_SCREEN_PATH: String = "res://ui/screens/game_screen.tscn"
 
 var turn_controller: TurnController = null
+## Pending choose_one UI payload: { options, context, choice_id }
+var pending_choice: Dictionary = {}
 
 var _serializer: StateSerializer = null
 
@@ -48,6 +50,7 @@ func enter_game_screen() -> void:
 
 func clear_session() -> void:
 	turn_controller = null
+	pending_choice = {}
 
 
 func _attach_controller_to_state(game_state: GameState) -> void:

@@ -13,6 +13,8 @@ const DARK_ARTS_PANEL_PATH: String = "res://ui/panels/dark_arts_panel.tscn"
 const PLAYER_ZONE_PANEL_PATH: String = "res://ui/panels/player_zone_panel.tscn"
 const DEBUG_OVERLAY_PATH: String = "res://ui/debug/debug_overlay.tscn"
 const _Metrics = preload("res://ui/layout/game_screen_metrics.gd")
+const _ChoiceDialogClass = preload("res://ui/dialogs/choice_dialog.gd")
+const _GameOverDialogClass = preload("res://ui/dialogs/game_over_dialog.gd")
 
 const TOP_BAR_H: float = 34.0
 
@@ -51,6 +53,8 @@ var _board_is_vertical: bool = false
 var _atk_pill: Label = null
 var _hp_pill: Label = null
 var _gal_pill: Label = null
+var _choice_dialog: CanvasLayer = null
+var _game_over_dialog: CanvasLayer = null
 
 @onready var top_bar: HBoxContainer = $TopBar
 @onready var left_column: VBoxContainer = $MainHBox/LeftColumn
@@ -63,6 +67,7 @@ func _ready() -> void:
 	_build_ui()
 	_wire_panel_actions()
 	_subscribe_events()
+	_setup_modal_layers()
 	_setup_debug_overlay()
 	_bootstrap_from_session()
 
@@ -82,6 +87,7 @@ func _build_ui() -> void:
 	var bg: ColorRect = get_node_or_null("Background")
 	if bg:
 		bg.color = Color(0.03, 0.02, 0.06, 1)
+		bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	_phase_indicator = load(PHASE_INDICATOR_PATH).instantiate()
 	top_bar.add_child(_phase_indicator)
@@ -133,6 +139,10 @@ func _build_ui() -> void:
 	left_column.visible = false
 	center_column.visible = false
 	right_column.visible = false
+	var legacy_layout: Control = get_node_or_null("MainHBox")
+	if legacy_layout:
+		legacy_layout.visible = false
+		legacy_layout.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	_build_board_layout()
 
@@ -373,6 +383,7 @@ func _build_help_modal() -> void:
 		+ "[b]E[/b] — End turn\n"
 		+ "[b]+ / −[/b] — Assign attack to focused villain\n"
 		+ "[b]Click[/b] — Select hand card\n"
+		+ "[b]Click selected card[/b] — Play card\n"
 		+ "[b]Double-click[/b] — Inspect card\n"
 		+ "[b]Esc[/b] — Close inspector or this panel"
 	)
@@ -504,6 +515,17 @@ func _subscribe_events() -> void:
 	EventBus.subscribe(EventBus.LOCATION_CONTROL_CHANGED, _on_location_control_changed)
 	EventBus.subscribe(EventBus.MARKET_REFILLED, _on_market_refilled)
 	EventBus.subscribe(EventBus.GAME_ENDED, _on_game_ended)
+	EventBus.subscribe(EventBus.CHOICE_REQUIRED, _on_choice_required)
+
+
+func _setup_modal_layers() -> void:
+	_choice_dialog = _ChoiceDialogClass.new()
+	add_child(_choice_dialog)
+	_choice_dialog.option_chosen.connect(_on_choice_option_chosen)
+
+	_game_over_dialog = _GameOverDialogClass.new()
+	add_child(_game_over_dialog)
+	_game_over_dialog.main_menu_requested.connect(_on_menu_pressed)
 
 
 func _update_hero_phase_interactivity() -> void:
@@ -825,6 +847,38 @@ func _on_game_ended(data: Dictionary) -> void:
 		_player_zone_panel.set_play_all_enabled(false)
 	if _effect_log_panel:
 		_effect_log_panel.add_entry("Game Over — %s" % ("Victory!" if data.get("victory", false) else "Defeat"), "system")
+	if _game_over_dialog:
+		_game_over_dialog.show_result(data.get("victory", false), data.get("game_number", 1))
+
+
+func _on_choice_required(_data: Dictionary) -> void:
+	if _choice_dialog == null or _session.pending_choice.is_empty():
+		return
+	var pending: Dictionary = _session.pending_choice
+	var options: Array = pending.get("options", [])
+	if options.is_empty():
+		return
+	_set_selection_state(SelectionState.CHOOSING)
+	_choice_dialog.present(options)
+
+
+func _on_choice_option_chosen(option_index: int) -> void:
+	var pending: Dictionary = _session.pending_choice
+	if pending.is_empty() or _turn_controller == null:
+		return
+	var options: Array = pending.get("options", [])
+	if option_index < 0 or option_index >= options.size():
+		return
+	var context: Dictionary = pending.get("context", {})
+	var chosen: Dictionary = options[option_index]
+	_turn_controller.effect_resolver.resolve(chosen.get("effect", {}), context, _game_state_ref)
+	EventBus.emit_event(EventBus.CHOICE_MADE, {
+		"choice_id": pending.get("choice_id", ""),
+		"option_index": option_index,
+	})
+	_session.pending_choice = {}
+	_set_selection_state(SelectionState.IDLE)
+	_refresh_all_panels()
 
 
 func _set_selection_state(new_state: SelectionState) -> void:
@@ -876,7 +930,7 @@ func _on_menu_pressed() -> void:
 
 func _bootstrap_from_session() -> void:
 	if not _session.has_active_session():
-		return
+		_session.start_new_game({"game_number": 1, "hero_ids": ["harry"]})
 	var tc: TurnController = _session.turn_controller
 	initialize(tc.game_state, tc, tc.action_queue)
 
