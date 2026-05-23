@@ -14,11 +14,17 @@
   --ratio-location: 409 / 300;
   --ratio-villain: 1170 / 870;
   --ratio-dark-arts: 1 / 1;
-  --board-card-h: clamp(132px, 17vh, 170px);
-  --threat-location-w: min(100%, calc(var(--board-card-h) * 1.36));
+  --board-card-h: clamp(140px, 18vh, 180px);
+  --threat-col-w: calc(var(--board-card-h) * 409 / 300);
+  --threat-location-w: min(100%, var(--threat-col-w));
   --market-card: calc(var(--board-card-h) * 0.7);
   --hand-card-h: var(--board-card-h);
   --inplay-card-h: calc(var(--board-card-h) * 0.94);
+  --pile-card-w: calc(var(--hand-card-h) * 7 / 10);
+  --dark-arts-card: calc(var(--board-card-h) * 0.88);
+  --villain-count: 1;
+  --inplay-count: 1;
+  --hand-count: 1;
 }
 
 .shell {
@@ -45,13 +51,15 @@
 }
 .card-frame--villain {
   aspect-ratio: var(--ratio-villain);
+  height: 100%;
   width: auto;
-  height: var(--board-card-h);
   max-width: 100%;
+  max-height: 100%;
 }
 .card-frame--dark-arts {
   aspect-ratio: var(--ratio-dark-arts);
-  height: var(--board-card-h);
+  height: var(--dark-arts-card);
+  width: var(--dark-arts-card);
 }
 
 .card-art {
@@ -122,31 +130,48 @@
 .game-root {
   flex: 1;
   display: grid;
-  grid-template-rows: minmax(0, 1fr) clamp(280px, 42vh, 390px);
+  grid-template-rows: minmax(0, 1fr) clamp(280px, 38vh, 360px);
   min-height: 0;
   padding: var(--gap) var(--gap) 0;
   gap: var(--gap);
 }
+.game-root > .board-band {
+  min-height: 0;
+  max-height: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+.game-root > .player-band {
+  min-height: 0;
+  height: clamp(280px, 38vh, 360px);
+  max-height: clamp(280px, 38vh, 360px);
+}
 .board-band {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, var(--threat-col-w)) minmax(0, 1fr) auto;
   gap: 6px;
   min-height: 0;
+  align-items: stretch;
 }
 .threat-stack {
-  flex: 1 1 0;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  align-items: stretch;
   background: var(--threat-bg);
   border-radius: 4px;
   position: relative;
   overflow: hidden;
 }
-.threat-escalation {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
-  gap: 6px;
-  padding: 8px;
+.location-cell {
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+  padding: 8px 8px 4px;
+}
+.location-cell .card-frame--location {
+  width: 100%;
 }
 .corner-label {
   position: absolute;
@@ -179,42 +204,145 @@
 .control-overlay .token.filled {
   background: var(--atk);
 }
+.dark-arts-zone {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  position: relative;
+  padding: 8px;
+  background: rgba(12, 8, 16, 0.55);
+  border-radius: 4px;
+}
+.dark-arts-zone .corner-label {
+  left: 50%;
+  transform: translateX(-50%);
+}
 .dark-arts-strip {
   display: flex;
-  gap: 4px;
-  overflow-x: auto;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
   align-items: flex-end;
+  width: 100%;
+  max-width: calc(var(--dark-arts-card) * 4 + 18px);
+}
+.dark-arts-strip .card-tile {
+  flex: 0 0 auto;
+}
+.dark-arts-overflow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--dark-arts-card);
+  height: var(--dark-arts-card);
+  background: rgba(0, 0, 0, 0.75);
+  border-radius: var(--card-radius);
+  color: var(--gold);
+  font-size: 14px;
+  font-weight: 800;
 }
 .villains-section {
-  flex: 1;
+  min-height: 0;
   padding: 4px 8px 6px;
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
 }
 .villain-stack {
   display: flex;
   flex-direction: column;
   gap: 4px;
   width: 100%;
+  height: 100%;
+  min-height: 0;
 }
 .villain-slot {
   cursor: pointer;
   opacity: 0.78;
   position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.villain-slot .card-tile {
+  height: 100%;
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
 }
 .villain-slot.focused {
   opacity: 1;
 }
+.villain-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+}
+.villain-hp {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  background: rgba(0, 0, 0, 0.88);
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.villain-hp__label {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.villain-hp__val { color: var(--hp); }
+.villain-hp__preview {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+}
 .villain-slot .atk-assign {
   position: absolute;
-  bottom: 8px;
+  top: 65%;
+  bottom: auto;
   right: 8px;
+  transform: translateY(-50%);
   z-index: 4;
   display: flex;
+  align-items: center;
   gap: 3px;
   padding: 3px 6px;
   background: rgba(0, 0, 0, 0.88);
   border-radius: 4px;
+  pointer-events: auto;
 }
+.atk-assign__label {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-right: 2px;
+}
+.atk-assign__val {
+  min-width: 18px;
+  text-align: center;
+  font-weight: 800;
+  font-size: 13px;
+  color: var(--text);
+}
+.atk-assign__val.hot { color: var(--atk-hot); }
 .atk-assign button {
   width: 20px;
   height: 20px;
@@ -257,23 +385,25 @@
   transition: transform 0.12s;
 }
 .card-tile:hover { transform: translateY(-3px); z-index: 4; }
-.card-tile.selected .card-frame { box-shadow: 0 0 0 2px var(--gold); }
 
 .player-band {
   display: grid;
-  grid-template-columns: 80px minmax(0, 1fr) 80px;
+  grid-template-columns: var(--pile-card-w) minmax(0, 1fr) var(--pile-card-w);
   gap: 6px;
   position: relative;
   background: var(--player-bg);
   border-radius: 4px 4px 0 0;
   padding: 4px 6px 0;
   min-height: 0;
+  max-height: 100%;
+  overflow: hidden;
+  align-items: stretch;
 }
 .player-band-actions {
   position: absolute;
   top: 4px;
-  left: 86px;
-  right: 86px;
+  left: calc(var(--pile-card-w) + 6px);
+  right: calc(var(--pile-card-w) + 6px);
   display: flex;
   justify-content: space-between;
   z-index: 12;
@@ -310,7 +440,7 @@
 }
 .player-deck,
 .player-discard {
-  width: min(80px, 100%);
+  width: var(--pile-card-w);
 }
 .count-badge {
   position: absolute;
@@ -326,6 +456,8 @@
   position: relative;
   padding-top: 28px;
   min-width: 0;
+  min-height: 0;
+  height: 100%;
 }
 .in-play-label {
   position: absolute;
@@ -343,14 +475,37 @@
   bottom: calc(var(--hand-card-h) + 4px);
   display: flex;
   justify-content: center;
+  align-items: flex-end;
   height: var(--inplay-card-h);
+  max-height: calc(100% - var(--hand-card-h) - 34px);
+  overflow: hidden;
+  --inplay-card-w: calc(var(--inplay-card-h) * 7 / 10);
+  --inplay-overlap: max(
+    8px,
+    calc(
+      var(--inplay-card-w) -
+        ((100% - var(--inplay-card-w)) / max(1, var(--inplay-count) - 1))
+    )
+  );
+}
+.in-play-strip:empty {
+  display: none;
 }
 .in-play-strip .card-tile {
+  flex: 0 0 auto;
   height: 100%;
+  width: min(
+    var(--inplay-card-w),
+    calc((100% + var(--inplay-overlap) * (var(--inplay-count) - 1)) / var(--inplay-count))
+  );
   aspect-ratio: var(--portrait);
-  margin-left: -10px;
+  margin-left: calc(-1 * var(--inplay-overlap));
 }
 .in-play-strip .card-tile:first-child { margin-left: 0; }
+.in-play-strip .card-frame--portrait {
+  width: 100%;
+  height: 100%;
+}
 
 .hand-row {
   position: absolute;
@@ -358,16 +513,127 @@
   left: 0;
   right: 0;
   display: flex;
+  align-items: stretch;
+  justify-content: center;
   height: var(--hand-card-h);
   gap: 0;
   z-index: 50;
+  overflow: hidden;
+  --hand-card-w: calc(var(--hand-card-h) * 7 / 10);
 }
 .hand-row .card-tile {
   flex: 1 1 0;
   min-width: 0;
-  height: var(--hand-card-h);
+  max-width: var(--hand-card-w);
+  height: 100%;
+  aspect-ratio: var(--portrait);
+}
+.hand-row .card-frame--portrait,
+.in-play-strip .card-art img,
+.hand-row .card-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 
-.game-root.mode-buy .threat-stack { opacity: 0.55; filter: saturate(0.7); }
+.hand-zone:not(:has(.in-play-strip .card-tile)) .in-play-label { display: none; }
+.dark-arts-zone:not(:has(.card-tile)) {
+  background: transparent;
+}
+.dark-arts-zone:not(:has(.card-tile)) .corner-label { display: none; }
+.game-root.mode-buy .threat-stack,
+.game-root.mode-buy .dark-arts-zone { opacity: 0.55; filter: saturate(0.7); }
 .game-root.mode-hand .board-band { opacity: 0.55; filter: saturate(0.7); }
 .game-root.mode-fight .market-zone { opacity: 0.75; }
+
+/* Turn guidance */
+.turn-guidance {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 4px 12px;
+  font-size: 11px;
+  background: rgba(0, 0, 0, 0.55);
+  border-bottom: 1px solid rgba(201, 162, 39, 0.2);
+}
+.turn-guidance__headline {
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--gold);
+}
+.turn-guidance__detail { color: var(--muted); }
+.turn-guidance--warn .turn-guidance__headline { color: #e8a040; }
+.turn-guidance--blocked .turn-guidance__headline { color: var(--atk-hot); }
+
+/* Co-op strip */
+.coop-strip {
+  display: flex;
+  gap: 6px;
+  padding: 2px 10px 4px;
+  flex-wrap: wrap;
+  background: rgba(0, 0, 0, 0.4);
+}
+.coop-chip {
+  font-size: 10px;
+  padding: 2px 8px;
+  border-radius: 2px;
+  background: rgba(30, 20, 45, 0.8);
+  color: var(--muted);
+}
+.coop-chip.active {
+  color: var(--gold);
+  box-shadow: 0 0 0 1px rgba(201, 162, 39, 0.5);
+}
+.coop-chip.stunned { color: var(--atk-hot); }
+
+.game-tag {
+  font-size: 10px;
+  color: var(--muted);
+}
+.stat-pill.stun {
+  color: var(--atk-hot);
+  font-size: 10px;
+}
+.top-bar__menu {
+  background: rgba(30, 20, 45, 0.9);
+  color: var(--text);
+  padding: 4px 10px;
+  border: none;
+  cursor: pointer;
+  font-size: 11px;
+}
+.top-bar button.active {
+  box-shadow: inset 0 0 0 1px var(--gold);
+}
+
+.control-overlay .token.urgent {
+  animation: control-urgent 1.2s ease-in-out infinite;
+}
+@keyframes control-urgent {
+  0%, 100% { box-shadow: 0 0 4px rgba(232, 88, 88, 0.3); }
+  50% { box-shadow: 0 0 10px rgba(232, 88, 88, 0.7); }
+}
+
+.card-tile.disabled,
+.card-tile.disabled .card-frame {
+  opacity: 0.45;
+  filter: grayscale(0.35);
+  cursor: not-allowed;
+}
+.card-tile.selected .card-frame {
+  box-shadow: 0 0 0 2px var(--gold), 0 4px 12px rgba(201, 162, 39, 0.35);
+  transform: translateY(-4px);
+}
+.card-tile:not(.disabled):hover .card-frame {
+  transform: translateY(-2px);
+}
+
+.villain-slot.focused .card-frame {
+  box-shadow: 0 0 0 2px var(--atk-hot);
+}
+
+.player-band-actions button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
