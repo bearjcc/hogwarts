@@ -180,7 +180,6 @@ export function GameBoard({ G, ctx, moves, playerID, onMenu, onRestart }: GameBo
   const maxVisibleDarkArts = 4;
   const visibleDarkArts = G.darkArtsPlayedThisTurn.slice(-maxVisibleDarkArts);
   const darkArtsOverflow = Math.max(0, G.darkArtsPlayedThisTurn.length - maxVisibleDarkArts);
-  const visibleVillains = G.activeVillains.filter((v) => v.isActive || v.currentHp > 0);
   const inPlayCount = player.playArea.length;
 
   return (
@@ -250,8 +249,9 @@ export function GameBoard({ G, ctx, moves, playerID, onMenu, onRestart }: GameBo
         <section className="board-band" onClick={() => setUiMode('fight')}>
           <aside className="threat-stack">
             <span className="corner-label">Threat</span>
-            {location && (
-              <div className="location-cell">
+            <div className="threat-escalation">
+              {location && (
+                <div className="location-cell">
                 <CardFrame
                   kind="location"
                   image={getLocationImage(location.locationId)}
@@ -275,12 +275,31 @@ export function GameBoard({ G, ctx, moves, playerID, onMenu, onRestart }: GameBo
                   </CardFrame>
                 </div>
               )}
+              <div className="dark-arts-cell">
+                <div className="dark-arts-strip">
+                  {visibleDarkArts.map((id) => (
+                    <CardFrame
+                      key={id}
+                      kind="dark-arts"
+                      image={getDarkArtImage(id)}
+                      alt={id}
+                      onDoubleClick={() => inspect(getDarkArtImage(id), id, 'dark-arts')}
+                    />
+                  ))}
+                  {darkArtsOverflow > 0 && (
+                    <span
+                      className="dark-arts-overflow"
+                      aria-label={`${darkArtsOverflow} more dark arts cards`}
+                    >
+                      +{darkArtsOverflow}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
 
-            <div
-              className="villains-section"
-              style={{ ['--villain-count' as string]: Math.min(4, Math.max(1, visibleVillains.length)) }}
-            >
-              <div className="villain-stack">
+            <div className="villains-section">
+              <div className="villain-row">
                 {G.activeVillains.map((v, i) => {
                   if (!v.isActive && v.currentHp <= 0) return null;
                   const assigned = G.attackAssignments[String(i)] ?? 0;
@@ -375,26 +394,6 @@ export function GameBoard({ G, ctx, moves, playerID, onMenu, onRestart }: GameBo
               </div>
             </div>
           </aside>
-
-          <section className="dark-arts-zone">
-            <span className="corner-label">Dark Arts</span>
-            <div className="dark-arts-strip">
-              {visibleDarkArts.map((id) => (
-                <CardFrame
-                  key={id}
-                  kind="dark-arts"
-                  image={getDarkArtImage(id)}
-                  alt={id}
-                  onDoubleClick={() => inspect(getDarkArtImage(id), id, 'dark-arts')}
-                />
-              ))}
-              {darkArtsOverflow > 0 && (
-                <span className="dark-arts-overflow" aria-label={`${darkArtsOverflow} more dark arts cards`}>
-                  +{darkArtsOverflow}
-                </span>
-              )}
-            </div>
-          </section>
 
           <section className="market-zone" onClick={() => setUiMode('buy')}>
             <div className="market-rack">

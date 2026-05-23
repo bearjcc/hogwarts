@@ -14,15 +14,13 @@
   --ratio-location: 409 / 300;
   --ratio-villain: 1170 / 870;
   --ratio-dark-arts: 1 / 1;
-  --board-card-h: clamp(140px, 18vh, 180px);
-  --threat-col-w: calc(var(--board-card-h) * 409 / 300);
-  --threat-location-w: min(100%, var(--threat-col-w));
+  --player-band-h: clamp(260px, 38vh, 390px);
+  --board-card-h: clamp(104px, calc((100vh - var(--player-band-h) - 92px) / 3.35), 180px);
+  --threat-location-w: min(100%, calc(var(--board-card-h) * 409 / 300));
   --market-card: calc(var(--board-card-h) * 0.7);
   --hand-card-h: var(--board-card-h);
   --inplay-card-h: calc(var(--board-card-h) * 0.94);
   --pile-card-w: calc(var(--hand-card-h) * 7 / 10);
-  --dark-arts-card: calc(var(--board-card-h) * 0.88);
-  --villain-count: 1;
   --inplay-count: 1;
   --hand-count: 1;
 }
@@ -51,15 +49,14 @@
 }
 .card-frame--villain {
   aspect-ratio: var(--ratio-villain);
-  height: 100%;
-  width: auto;
+  width: 100%;
+  height: auto;
   max-width: 100%;
-  max-height: 100%;
 }
 .card-frame--dark-arts {
   aspect-ratio: var(--ratio-dark-arts);
-  height: var(--dark-arts-card);
-  width: var(--dark-arts-card);
+  height: var(--board-card-h);
+  width: auto;
 }
 
 .card-art {
@@ -70,8 +67,8 @@
   justify-content: center;
 }
 .card-art img {
-  max-width: 100%;
-  max-height: 100%;
+  width: 100%;
+  height: 100%;
   object-fit: contain;
 }
 
@@ -130,7 +127,7 @@
 .game-root {
   flex: 1;
   display: grid;
-  grid-template-rows: minmax(0, 1fr) clamp(280px, 38vh, 360px);
+  grid-template-rows: minmax(0, 1fr) var(--player-band-h);
   min-height: 0;
   padding: var(--gap) var(--gap) 0;
   gap: var(--gap);
@@ -143,36 +140,56 @@
 }
 .game-root > .player-band {
   min-height: 0;
-  height: clamp(280px, 38vh, 360px);
-  max-height: clamp(280px, 38vh, 360px);
+  height: var(--player-band-h);
+  max-height: var(--player-band-h);
 }
+
 .board-band {
-  display: grid;
-  grid-template-columns: minmax(0, var(--threat-col-w)) minmax(0, 1fr) auto;
+  display: flex;
   gap: 6px;
   min-height: 0;
   align-items: stretch;
 }
+
 .threat-stack {
+  flex: 1 1 0;
   min-width: 0;
   min-height: 0;
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   align-items: stretch;
   background: var(--threat-bg);
   border-radius: 4px;
   position: relative;
   overflow: hidden;
 }
-.location-cell {
+
+.threat-escalation {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  align-items: end;
+  gap: 6px;
+  padding: 8px 8px 4px;
+  max-width: 100%;
+}
+
+.location-cell,
+.dark-arts-cell {
   min-width: 0;
   display: flex;
-  justify-content: center;
-  padding: 8px 8px 4px;
+  flex-direction: column;
 }
-.location-cell .card-frame--location {
-  width: 100%;
+
+.location-cell {
+  align-items: flex-start;
 }
+
+.dark-arts-cell {
+  flex: 1;
+  align-items: flex-end;
+}
+
 .corner-label {
   position: absolute;
   top: 0;
@@ -185,6 +202,7 @@
   background: rgba(0, 0, 0, 0.75);
   padding: 2px 6px;
 }
+
 .control-overlay {
   position: absolute;
   bottom: 6px;
@@ -204,30 +222,17 @@
 .control-overlay .token.filled {
   background: var(--atk);
 }
-.dark-arts-zone {
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  align-items: center;
-  position: relative;
-  padding: 8px;
-  background: rgba(12, 8, 16, 0.55);
-  border-radius: 4px;
-}
-.dark-arts-zone .corner-label {
-  left: 50%;
-  transform: translateX(-50%);
-}
+
 .dark-arts-strip {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  justify-content: center;
+  flex-direction: row;
+  gap: 4px;
+  overflow-x: auto;
+  overflow-y: hidden;
   align-items: flex-end;
-  width: 100%;
-  max-width: calc(var(--dark-arts-card) * 4 + 18px);
+  justify-content: flex-end;
+  padding-bottom: 1px;
+  scrollbar-width: thin;
 }
 .dark-arts-strip .card-tile {
   flex: 0 0 auto;
@@ -236,49 +241,57 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  min-width: var(--dark-arts-card);
-  height: var(--dark-arts-card);
+  flex: 0 0 auto;
+  height: var(--board-card-h);
+  width: var(--board-card-h);
   background: rgba(0, 0, 0, 0.75);
   border-radius: var(--card-radius);
   color: var(--gold);
   font-size: 14px;
   font-weight: 800;
 }
+
 .villains-section {
+  flex: 1 1 0;
   min-height: 0;
-  padding: 4px 8px 6px;
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  justify-content: flex-end;
+  width: 100%;
+  padding: 4px 8px 6px;
 }
-.villain-stack {
+
+.villain-row {
+  min-height: 0;
+  width: 100%;
+  margin-top: auto;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: max-content;
+  gap: 4px;
+  align-items: end;
+  justify-items: center;
+}
+
+.villain-slot {
+  min-width: 0;
+  width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-}
-.villain-slot {
+  justify-content: flex-end;
   cursor: pointer;
   opacity: 0.78;
   position: relative;
-  flex: 1 1 0;
-  min-height: 0;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
 }
 .villain-slot .card-tile {
-  height: 100%;
   width: 100%;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
 }
 .villain-slot.focused {
   opacity: 1;
+  z-index: 3;
 }
+
 .villain-overlay {
   position: absolute;
   inset: 0;
@@ -361,25 +374,46 @@
 
 .market-zone {
   flex: 0 0 auto;
-  width: fit-content;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
 }
 .market-rack {
+  display: flex;
+  flex-direction: column;
   background: var(--market-bg);
   border-radius: 4px;
   position: relative;
   padding-top: 14px;
+  width: fit-content;
+  max-width: calc(var(--market-card) * 2 + 20px);
+  max-height: 100%;
 }
 .market-rack .corner-label { left: auto; right: 0; }
+.market-body {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+}
 .market-grid {
   display: grid;
   grid-template-columns: repeat(2, var(--market-card));
   grid-template-rows: repeat(3, auto);
   gap: 6px;
-  padding: 8px;
+  justify-content: center;
+  align-content: center;
 }
 .market-grid .card-tile {
   width: var(--market-card);
 }
+.market-grid .card-frame--portrait {
+  width: 100%;
+  height: auto;
+}
+
 .card-tile {
   position: relative;
   transition: transform 0.12s;
@@ -537,12 +571,7 @@
 }
 
 .hand-zone:not(:has(.in-play-strip .card-tile)) .in-play-label { display: none; }
-.dark-arts-zone:not(:has(.card-tile)) {
-  background: transparent;
-}
-.dark-arts-zone:not(:has(.card-tile)) .corner-label { display: none; }
-.game-root.mode-buy .threat-stack,
-.game-root.mode-buy .dark-arts-zone { opacity: 0.55; filter: saturate(0.7); }
+.game-root.mode-buy .threat-stack { opacity: 0.55; filter: saturate(0.7); }
 .game-root.mode-hand .board-band { opacity: 0.55; filter: saturate(0.7); }
 .game-root.mode-fight .market-zone { opacity: 0.75; }
 
