@@ -1,0 +1,373 @@
+:root {
+  --threat-bg: rgba(22, 12, 18, 0.92);
+  --market-bg: rgba(10, 14, 22, 0.88);
+  --player-bg: rgba(8, 12, 10, 0.94);
+  --gold: #c9a227;
+  --muted: #7a7268;
+  --hp: #3d9e5a;
+  --atk: #e85858;
+  --atk-hot: #ff7070;
+  --gal: #c9a227;
+  --gap: 2px;
+  --card-radius: 4px;
+  --portrait: 7 / 10;
+  --ratio-location: 409 / 300;
+  --ratio-villain: 1170 / 870;
+  --ratio-dark-arts: 1 / 1;
+  --board-card-h: clamp(132px, 17vh, 170px);
+  --threat-location-w: min(100%, calc(var(--board-card-h) * 1.36));
+  --market-card: calc(var(--board-card-h) * 0.7);
+  --hand-card-h: var(--board-card-h);
+  --inplay-card-h: calc(var(--board-card-h) * 0.94);
+}
+
+.shell {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  min-height: 0;
+}
+
+.card-frame {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--card-radius);
+  background: #0c0814;
+  flex-shrink: 0;
+}
+
+.card-frame--portrait { aspect-ratio: var(--portrait); }
+.card-frame--location {
+  aspect-ratio: var(--ratio-location);
+  width: var(--threat-location-w);
+  max-width: 100%;
+  height: var(--board-card-h);
+}
+.card-frame--villain {
+  aspect-ratio: var(--ratio-villain);
+  width: auto;
+  height: var(--board-card-h);
+  max-width: 100%;
+}
+.card-frame--dark-arts {
+  aspect-ratio: var(--ratio-dark-arts);
+  height: var(--board-card-h);
+}
+
+.card-art {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.card-art img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.top-bar {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 12px;
+  padding: 6px 10px;
+  background: rgba(0, 0, 0, 0.9);
+  font-size: 12px;
+  z-index: 100;
+}
+.top-bar__left,
+.top-bar__center,
+.top-bar__right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.top-bar__center { justify-content: center; flex-wrap: wrap; }
+.phase-badge {
+  background: #1e3a1e;
+  color: #7fdf7f;
+  padding: 2px 7px;
+  font-size: 10px;
+  font-weight: 700;
+}
+.hero { color: var(--gold); font-weight: 600; }
+.stat-pill {
+  padding: 2px 8px;
+  background: rgba(0, 0, 0, 0.5);
+  font-weight: 700;
+  border-radius: 2px;
+}
+.stat-pill.hp { color: var(--hp); }
+.stat-pill.atk { color: var(--atk); }
+.stat-pill.atk.hot {
+  color: var(--atk-hot);
+  background: rgba(80, 20, 20, 0.65);
+  animation: atk-pulse 1.8s ease-in-out infinite;
+}
+.stat-pill.gal { color: var(--gal); }
+.stat-pill .sub { font-size: 10px; }
+@keyframes atk-pulse {
+  0%, 100% { box-shadow: 0 0 8px rgba(232, 88, 88, 0.25); }
+  50% { box-shadow: 0 0 16px rgba(232, 88, 88, 0.5); }
+}
+.top-bar button {
+  background: rgba(30, 20, 45, 0.9);
+  color: var(--text);
+  padding: 4px 10px;
+  border: none;
+  cursor: pointer;
+}
+
+.game-root {
+  flex: 1;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) clamp(280px, 42vh, 390px);
+  min-height: 0;
+  padding: var(--gap) var(--gap) 0;
+  gap: var(--gap);
+}
+.board-band {
+  display: flex;
+  gap: 6px;
+  min-height: 0;
+}
+.threat-stack {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--threat-bg);
+  border-radius: 4px;
+  position: relative;
+  overflow: hidden;
+}
+.threat-escalation {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  gap: 6px;
+  padding: 8px;
+}
+.corner-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 5;
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--gold);
+  background: rgba(0, 0, 0, 0.75);
+  padding: 2px 6px;
+}
+.control-overlay {
+  position: absolute;
+  bottom: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 5px;
+  z-index: 3;
+}
+.control-overlay .token {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: rgba(60, 50, 70, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+.control-overlay .token.filled {
+  background: var(--atk);
+}
+.dark-arts-strip {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  align-items: flex-end;
+}
+.villains-section {
+  flex: 1;
+  padding: 4px 8px 6px;
+  overflow: hidden;
+}
+.villain-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+}
+.villain-slot {
+  cursor: pointer;
+  opacity: 0.78;
+  position: relative;
+}
+.villain-slot.focused {
+  opacity: 1;
+}
+.villain-slot .atk-assign {
+  position: absolute;
+  bottom: 8px;
+  right: 8px;
+  z-index: 4;
+  display: flex;
+  gap: 3px;
+  padding: 3px 6px;
+  background: rgba(0, 0, 0, 0.88);
+  border-radius: 4px;
+}
+.atk-assign button {
+  width: 20px;
+  height: 20px;
+  border: none;
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--text);
+  cursor: pointer;
+}
+.atk-assign .atk-apply {
+  width: auto;
+  padding: 0 5px;
+  font-size: 10px;
+  font-weight: 700;
+  background: rgba(200, 60, 60, 0.85);
+}
+
+.market-zone {
+  flex: 0 0 auto;
+  width: fit-content;
+}
+.market-rack {
+  background: var(--market-bg);
+  border-radius: 4px;
+  position: relative;
+  padding-top: 14px;
+}
+.market-rack .corner-label { left: auto; right: 0; }
+.market-grid {
+  display: grid;
+  grid-template-columns: repeat(2, var(--market-card));
+  grid-template-rows: repeat(3, auto);
+  gap: 6px;
+  padding: 8px;
+}
+.market-grid .card-tile {
+  width: var(--market-card);
+}
+.card-tile {
+  position: relative;
+  transition: transform 0.12s;
+}
+.card-tile:hover { transform: translateY(-3px); z-index: 4; }
+.card-tile.selected .card-frame { box-shadow: 0 0 0 2px var(--gold); }
+
+.player-band {
+  display: grid;
+  grid-template-columns: 80px minmax(0, 1fr) 80px;
+  gap: 6px;
+  position: relative;
+  background: var(--player-bg);
+  border-radius: 4px 4px 0 0;
+  padding: 4px 6px 0;
+  min-height: 0;
+}
+.player-band-actions {
+  position: absolute;
+  top: 4px;
+  left: 86px;
+  right: 86px;
+  display: flex;
+  justify-content: space-between;
+  z-index: 12;
+  pointer-events: none;
+}
+.player-band-actions button {
+  pointer-events: auto;
+  border: none;
+  font-size: 9px;
+  font-weight: 800;
+  padding: 5px 10px;
+  cursor: pointer;
+}
+.play-all-btn {
+  background: linear-gradient(180deg, #2a5a32, #1a3820);
+  color: #dff5e4;
+}
+.end-turn {
+  background: linear-gradient(180deg, #9a2828, #601818);
+  color: #fff;
+}
+.pile-col,
+.discard-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  position: relative;
+}
+.pile-label {
+  font-size: 9px;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.player-deck,
+.player-discard {
+  width: min(80px, 100%);
+}
+.count-badge {
+  position: absolute;
+  bottom: 4px;
+  right: 4px;
+  background: rgba(0, 0, 0, 0.9);
+  font-size: 14px;
+  font-weight: 800;
+  padding: 1px 6px;
+  z-index: 2;
+}
+.hand-zone {
+  position: relative;
+  padding-top: 28px;
+  min-width: 0;
+}
+.in-play-label {
+  position: absolute;
+  top: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 8px;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.in-play-strip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--hand-card-h) + 4px);
+  display: flex;
+  justify-content: center;
+  height: var(--inplay-card-h);
+}
+.in-play-strip .card-tile {
+  height: 100%;
+  aspect-ratio: var(--portrait);
+  margin-left: -10px;
+}
+.in-play-strip .card-tile:first-child { margin-left: 0; }
+
+.hand-row {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  height: var(--hand-card-h);
+  gap: 0;
+  z-index: 50;
+}
+.hand-row .card-tile {
+  flex: 1 1 0;
+  min-width: 0;
+  height: var(--hand-card-h);
+}
+
+.game-root.mode-buy .threat-stack { opacity: 0.55; filter: saturate(0.7); }
+.game-root.mode-hand .board-band { opacity: 0.55; filter: saturate(0.7); }
+.game-root.mode-fight .market-zone { opacity: 0.75; }
