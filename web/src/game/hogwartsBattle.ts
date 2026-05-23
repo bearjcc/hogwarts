@@ -5,6 +5,7 @@ import {
   attackVillainWithAmount,
   buyCard,
   endTurn as runCleanup,
+  playAllCards,
   playCard,
   resolveChoice,
   setupGame,
@@ -93,13 +94,7 @@ export const HogwartsBattle: Game<HogwartsGameState> = {
     },
     playAll: ({ G, playerID }) => {
       if (G.currentPlayerId !== playerID) return;
-      const player = G.players[playerID];
-      if (!player) return;
-      const handCopy = [...player.hand];
-      for (const cardId of handCopy) {
-        playCard(G, playerID, cardId);
-        if (G.pendingChoice) break;
-      }
+      playAllCards(G, playerID);
     },
   },
 
