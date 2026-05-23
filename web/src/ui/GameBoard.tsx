@@ -178,7 +178,8 @@ export function GameBoard({ G, ctx, moves, playerID, onMenu, onRestart }: GameBo
   const heroAct = canHeroAct(G, playerID);
   const stunned = player.isStunned;
   const maxVisibleDarkArts = 4;
-  const visibleDarkArts = G.darkArtsPlayedThisTurn.slice(-maxVisibleDarkArts);
+  const darkArtsStart = Math.max(0, G.darkArtsPlayedThisTurn.length - maxVisibleDarkArts);
+  const visibleDarkArts = G.darkArtsPlayedThisTurn.slice(darkArtsStart);
   const darkArtsOverflow = Math.max(0, G.darkArtsPlayedThisTurn.length - maxVisibleDarkArts);
   const inPlayCount = player.playArea.length;
 
@@ -277,9 +278,9 @@ export function GameBoard({ G, ctx, moves, playerID, onMenu, onRestart }: GameBo
               )}
               <div className="dark-arts-cell">
                 <div className="dark-arts-strip">
-                  {visibleDarkArts.map((id) => (
+                  {visibleDarkArts.map((id, i) => (
                     <CardFrame
-                      key={id}
+                      key={`da-${darkArtsStart + i}`}
                       kind="dark-arts"
                       image={getDarkArtImage(id)}
                       alt={id}

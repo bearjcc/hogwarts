@@ -10,10 +10,13 @@ import {
   attackVillainWithAmount,
   buyCard,
   endTurn,
+  playAllCards,
   playCard,
   resolveChoice,
   setupGame,
+  startTurn,
 } from '../src/engine/turnLogic';
+import { buildTestState } from './helpers/testGameState';
 
 function buildCleanupState() {
   const state = createInitialGameState();
@@ -37,6 +40,11 @@ function buildCleanupState() {
     villainsKilledThisTurn: 0,
     hasHealedThisTurn: false,
     abilityUsedThisTurn: false,
+    firstCardDrawnThisTurn: false,
+    proficiencyUsedThisTurn: false,
+    healAmountThisTurn: 0,
+    attackedCreatureThisTurn: false,
+    destroyedHorcruxIds: [],
   };
   state.players.harry = player;
   state.currentPlayerId = 'harry';
@@ -187,6 +195,43 @@ describe('choose_one', () => {
   });
 });
 
+describe('playAllCards', () => {
+  it('plays automatic cards before queueing decision cards one at a time', () => {
+    const state = buildCleanupState();
+    const player = state.players.harry!;
+    const firstChoice = createCardInstance(state, 'pigwidgeon');
+    const autoCard = createCardInstance(state, 'alohomora');
+    const secondChoice = createCardInstance(state, 'crookshanks');
+
+    for (const card of [firstChoice, autoCard, secondChoice]) {
+      card.ownerPlayer = 'harry';
+      card.zone = 'hand';
+      player.hand.push(card.instanceId);
+    }
+
+    expect(playAllCards(state, 'harry')).toBe(true);
+    expect(player.moneyTokens).toBe(1);
+    expect(player.hand).toEqual([secondChoice.instanceId]);
+    expect(player.playArea).toEqual([autoCard.instanceId, firstChoice.instanceId]);
+    expect(state.pendingChoice).not.toBeNull();
+    expect(state.playAllDecisionQueue).toEqual([secondChoice.instanceId]);
+
+    expect(resolveChoice(state, 0)).toBe(true);
+    expect(player.attackTokens).toBe(1);
+    expect(player.hand).toEqual([]);
+    expect(player.playArea).toEqual([
+      autoCard.instanceId,
+      firstChoice.instanceId,
+      secondChoice.instanceId,
+    ]);
+    expect(state.pendingChoice).not.toBeNull();
+    expect(state.playAllDecisionQueue).toEqual([]);
+
+    expect(resolveChoice(state, 1)).toBe(true);
+    expect(state.pendingChoice).toBeNull();
+  });
+});
+
 describe('discard_cards', () => {
   it('discards from hand end for active player', () => {
     const state = buildCleanupState();
@@ -271,6 +316,44 @@ describe('Conditional effects', () => {
       state,
     );
     expect(player.attackTokens).toBe(5);
+  });
+});
+
+describe('Dark Arts lifecycle', () => {
+  it('reveals count from location on startTurn and discards each draw', () => {
+    const state = buildTestState();
+    state.currentLocation!.darkArtsToReveal = 3;
+    state.darkArtsDeck = ['expulso', 'flipendo', 'tarantallegra'];
+    state.darkArtsDiscard = [];
+    startTurn(state);
+    expect(state.darkArtsPlayedThisTurn).toEqual(['expulso', 'flipendo', 'tarantallegra']);
+    expect(state.darkArtsDiscard).toEqual(['expulso', 'flipendo', 'tarantallegra']);
+    expect(state.darkArtsDeck).toEqual([]);
+  });
+
+  it('clears visible list on next startTurn before new reveals', () => {
+    const state = buildTestState(7, ['harry', 'hermione']);
+    state.currentLocation!.darkArtsToReveal = 1;
+    state.darkArtsDeck = ['expulso', 'flipendo'];
+    state.currentPlayerId = 'harry';
+    startTurn(state);
+    expect(state.darkArtsPlayedThisTurn).toEqual(['expulso']);
+
+    state.currentPlayerId = 'hermione';
+    state.darkArtsDeck = ['flipendo'];
+    startTurn(state);
+    expect(state.darkArtsPlayedThisTurn).toEqual(['flipendo']);
+    expect(state.darkArtsDiscard).toContain('expulso');
+  });
+
+  it('chains reveal_extra_dark_arts during dark arts phase', () => {
+    const state = buildTestState();
+    state.currentLocation!.darkArtsToReveal = 1;
+    state.darkArtsDeck = ['crucio', 'expulso'];
+    state.darkArtsDiscard = [];
+    startTurn(state);
+    expect(state.darkArtsPlayedThisTurn).toEqual(['crucio', 'expulso']);
+    expect(state.darkArtsDiscard).toEqual(['crucio', 'expulso']);
   });
 });
 
