@@ -1,198 +1,125 @@
-# Deckbuilder Framework
+# Hogwarts Battle - Digital Adaptation
 
-This system implements card and deck mechanics in Godot Engine. It features drawing, shuffling, and many more standard card behaviors and interactions. A standard deck of playing cards comes packaged with this plugin, but it can really be used for any kind of card based game.
+A personal-use, accessibility-focused digital adaptation of the **Harry Potter Hogwarts Battle** cooperative deck-building card game.
 
-## Table of Contents
-- [Quick Example](#quick-example)
-- [Installation](#instalation)
-- [Getting Started](#getting-started)
-- [Components](#components)
-  - [CardData](#card-data)
-  - [Card](#card)
-  - [Deck](#deck)
+**Active client:** [boardgame.io](https://boardgame.io/) + React + TypeScript in [`web/`](web/README.md).
 
+**Legacy:** Godot 4 sources remain at repo root for reference while logic is ported; do not treat Godot as the shipping runtime. See [`.cursor/rules/repo-knowledge.mdc`](.cursor/rules/repo-knowledge.mdc).
 
-<a href="#quick-example"></a>
-## Quick Example
-```
-var cards = [
-  preload("res://path/to/your/card1.tres"),
-  preload("res://path/to/your/card2.tres"),
-  preload("res://path/to/your/card3.tres")
-]
+> **This is a non-commercial, personal project.** It is not affiliated with, endorsed by, or connected to USAopoly, Warner Bros., or J.K. Rowling. The physical board game is required to understand the rules being adapted.
 
-@onready var draw_pile: Deck = $DrawPile
-@onready var hand: Deck = $Hand
+---
 
-func _ready():
-  for data in cards:
-	draw_pile.create_from_card_data(data)
-  draw_pile.shuffle()
-  draw_pile.move_card_to_deck(hand, draw_pile.get_top_card())
+## Quick Start
 
+```bash
+cd web
+npm install
+npm run dev          # http://localhost:5173
 ```
 
-<a href="#installation"></a>
-## Installation
-1. Download the latest release
-2. Unpack the `addons/deckbuilder-framwork` into your `/addons` folder within the Godot project
+See [`web/README.md`](web/README.md) for full documentation including commands, project structure, and architecture.
 
-<a href="#getting-started"></a>
-## Getting Started
-1. Extend the `CardData` resource script with any data your cards will need
-2. Create a `Card` scene that implements your `CardData`
-3. Add a `Deck` into your game
-4. Create cards in the deck using the `create_from_card_data` method
-5. Connect the signals decks emit and use them make your game
+---
 
-<a href="#computed"></a>
-## Components
+## The Physical Game
 
-<a href="#card-data"></a>
-### `CardData`
-Resource data. Generally this data will initialize your `Card` scene. After you setup your `CardData` you can create your card resources (.tres files) that use this as their script.
+**Harry Potter Hogwarts Battle** is a cooperative deck-building game for 1-4 players. Players take on the roles of Harry, Ron, Hermione, and Neville, defending Hogwarts against increasingly powerful villains across seven progressive games.
 
-#### Example
-```
-# playing_card.gd
+**Core mechanics:**
 
-class_name PlayingCardData extends CardData
+- **Deck building**: Start with a basic deck of 10 cards, acquire more powerful cards from the market during play
+- **Resources**: Gain **Attack** (to fight villains) and **Influence** (to buy market cards) from playing cards
+- **Turn structure**: Each turn has a Villain Phase (dark arts events + villain activation) and a Hero Phase (play cards, buy cards, attack villains)
+- **Locations**: Players must gain control of locations by accumulating control tokens
+- **Campaign**: Seven sequential games, each adding new cards, villains, and mechanics
 
-enum SUITS {
-	SPADES,
-	CLUBS,
-	DIAMONDS,
-	HEARTS
-}
+---
 
-@export var suit : SUITS
-@export var value : int
-@export var texture : Resource
-```
+## Current Status
 
-After setting this up you create your card resources as needed (`spades-a.tres`, `spades-2.tres`, `spades-3.tres`, etc.).
+### Implemented
 
-The only requirement here is that you also provide it a `card_scene` `PackedScene` which will be explained next.
+| System | Status | Details |
+|--------|--------|---------|
+| Web engine | Complete | Full TypeScript rules engine in `web/src/engine/` |
+| Game definition | Complete | boardgame.io integration in `web/src/game/` |
+| UI board | Complete | React board with zones, cards, tokens in `web/src/ui/` |
+| Base game | Complete | Games 1-7 with all villains, dark arts, locations |
+| Charms & Potions | Complete | Expansion (Games 8-10) with charms and potions decks |
+| Monster Box | Complete | Expansion (Games 11-15) with creature die and encounters |
+| Heroes | Complete | 6 heroes with unique abilities (Harry, Ron, Hermione, Neville, Luna, Ginny) |
+| Effects | Complete | All card, villain, dark arts, horcrux, and proficiency effects |
+| Tests | 362 passing | Engine, effect coverage, expansion, and playthrough tests |
+| Multiplayer | Working | Local and online multiplayer via boardgame.io |
 
-<a href="#card"></a>
-### `Card`
-A root node scene. Create your in-game card scene by using this as the root node. Generally this changes its display using it's `card_data` in the `update_display` method.
+### In Progress
 
-#### Public Methods:
+- UI polish and animation
+- Settings persistence
+- Audio
 
-`set_card_data(card_data : CardData) -> void` 
+---
 
-Set this scenes card data and updates the display.
-
-`set_auto_position_enabled(val : bool) -> void` 
-
-Turns on/off autopositioning. This is helpful if you want the card in a deck but you also want to manually position the card somewhere else in the game world.
-
-`update_display() -> void`
-
-Manually update the card display. This is automatically called on `_ready` but you may also want to call it manually when one of the `Cards`'s `card_data` properties change.
-
-#### Example
-```
-# playing_card.tscn
-class_name PlayingCard extends Card
-
-@onready var texture_rect: TextureRect = $TextureRect
-
-func update_display():
-	texture_rect.texture = card_data.texture
+## Project Structure
 
 ```
+web/                    # Primary runtime (Vite + React + TypeScript)
+├── src/
+│   ├── engine/         # Pure TS game rules (no React deps)
+│   ├── game/           # boardgame.io game definition
+│   ├── ui/             # React board components
+│   └── styles/         # CSS (game-board, tokens)
+├── server/             # boardgame.io multiplayer server
+├── tests/              # Vitest + Playwright
+└── package.json
 
-<a id="deck"></a>
-### `Deck`
-A control node that manages a stack of cards. This is the main node your game will interact with and listen for signals on. 
-
-At first listening for signals on the deck instead of on the card may seem unintuitive but this allows you to easily manage different interactions on cards on different decks. For example, your game shouldn't necessarily listen for a mouse entered signal on an individual card scene, it should listen for the deck signaling that a card within it has had the mouse enter it. 
-
-#### Signals
-- `mouse_entered_card(card : Card)` - fires when the mouse enters the card
-- `mouse_exited_card(card : Card)` - fires when the mouse exits the card
-- `top_card_clicked(card : Card)` - fires when the top card of a deck is clicked
-- `card_clicked(card : Card)` - fires when any card in the deck is clicked
-- `card_picked_up(card : Card)` - fires when there is a mouse down event on a draggable card
-- `start_card_drag(card : Card)` - fires when a card starts being dragged
-- `card_dropped(card : Card, dropped_on_deck : Deck)`  - fires when there is a mouse up event on a draggable card
-- `cards_updated` - fires when cards enter or leave the deck
-
-There is a quirk with the `mouse_exited_card` signal. It doesn't fire until the mouse takes an action. So for example, it doesn't necessarily fire immediately after `card_dropped`. The user must make a mouse action after dropping to trigger this exit event.
-
-#### Exported Variables
-- `x_spread`: float – Horizontal spread of cards in the deck
-- `y_spread`: float – Vertical spread of cards in the deck
-- `max_stack_size`: int – Maximum number of cards displayed in a stacked
-- `drag_behavior`: DRAG_BEHAVIOR – Dragging policy (NONE, ALL, TOP, CUSTOM).
-- `stack_behavior`: STACK_BEHAVIOR – Stacking policy (EXACT, CENTERED).
-- `card_drag_over_card_behavior`: CARD_DRAG_OVER_CARD_BEHAVIOR – Stacking policy (NONE, SWAP_POSITIONS).
-- `hand_rotation_curve`: Curve – Rotation curve for hands. This works best as a 2-point linear rise from -X to +X
-- `hand_vertical_curve`: Curve – Vertical curve for hands. This works best as a 3-point ease in/out from 0 to X to 0
-
-#### Public methods
-
-`create_from_card_data(card_data: CardData) -> Card`
-
-Creates a new card instance based on the provided CardData and adds it to the deck.
-
-```
-var card_data = load("res://path/to/card_data.tres")
-var new_card = deck.create_from_card_data(card_data)
+data/                   # Shared JSON game data (cards, villains, etc.)
+images/                 # Card art (scanned from physical game)
+docs/                   # Documentation and rules
+engine/                 # Legacy Godot engine (reference only)
+ui/                     # Legacy Godot UI (reference only)
 ```
 
-`move_card_to_deck(deck: Deck, card: Card)`
+---
 
-Moves a card from one deck to another
+## Campaign Progression
 
-```
-deck1.move_card_to_deck(deck2, card)
-```
+| Game | Title | Villains | New Mechanics |
+|------|-------|----------|---------------|
+| 1 | The Sorcerer's Stone | 1 slot | Base game |
+| 2 | The Chamber of Secrets | 1 slot | New cards |
+| 3 | The Prisoner of Azkaban | 2 slots | Multiple villains |
+| 4 | The Goblet of Fire | 2 slots | House dice |
+| 5 | The Order of the Phoenix | 3 slots | Proficiencies |
+| 6 | The Half-Blood Prince | 3 slots | Advanced effects |
+| 7 | The Deathly Hallows | 3 slots | Horcruxes |
+| 8-10 | Charms & Potions | 3 slots | Charms deck, Potions deck |
+| 11-15 | Monster Box | 3 slots | Creature die, Encounters |
 
-`shuffle() -> void`
+Campaign configuration is in [`data/campaign/campaign.json`](data/campaign/campaign.json).
 
-Randomizes the order of cards in the deck.
+---
 
-```
-deck.shuffle()
-```
+## Documentation
 
-`get_top_card() -> Card`
+| Document | Description |
+|----------|-------------|
+| [`web/README.md`](web/README.md) | Web app documentation (commands, structure, architecture) |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Architecture design document (legacy Godot reference) |
+| [`docs/DATA_GUIDE.md`](docs/DATA_GUIDE.md) | How to work with game data (cards, villains, effects) |
+| [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md) | Development guide (legacy Godot reference) |
+| [`docs/KEYBOARD_SHORTCUTS.md`](docs/KEYBOARD_SHORTCUTS.md) | Controls reference |
+| [`docs/TABLETOP_VISUAL_SYSTEM.md`](docs/TABLETOP_VISUAL_SYSTEM.md) | Visual design system |
+| [`docs/UI_LAYOUT_REPORT.md`](docs/UI_LAYOUT_REPORT.md) | UI layout specification |
+| [`docs/rules/`](docs/rules/) | Physical game rules transcription |
 
-Retrieves the top card of the deck without removing it.
+---
 
-```
-var top_card = deck.get_top_card()
-if top_card:
-	print("Top card is:", top_card, top_card.card_data)
-```
+## Credits and License
 
-`custom_can_card_be_dragged(card: Card) -> bool`
+This project is licensed under the **MIT License** - see [`LICENSE`](LICENSE) for details.
 
-Determines whether a specified card can be dragged. This method is intended to be overridden for custom dragging behavior when `drag_behavior` is set to `DRAG_BEHAVIOR.CUSTOM`
+The physical **Harry Potter Hogwarts Battle** game is designed by Forrest-Pruzan Creative, published by USAopoly (now The OP Games).
 
-```
-func custom_can_card_be_dragged(card: Card) -> bool:
-	return card.card_data.some_value >= 3
-```
-
-`is_holding_a_card() -> bool`
-
-Determines whether the deck is currently holding a card
-
-```
-if deck.is_holding_a_card():
-	print(deck.get_held_card())
-```
-
-`get_held_card() -> Card`
-
-Returns the held card if there is one
-
-```
-print(deck.get_held_card())
-```
-
-Thanks and have fun!
+This digital adaptation is a **personal, non-commercial project** for accessibility and educational purposes.

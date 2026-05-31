@@ -1,12 +1,14 @@
 ---
-description: One-slice workflow and mandatory proof for Hogwarts agents
+description: One-slice workflow and mandatory proof for Hogwarts agents (web primary)
 alwaysApply: true
 ---
 
 # Agent Slice Verify
 
-- One observable fix per slice; run the smallest Godot check before the next slice.
-- Report exact command and pass/fail. No "should work" without stdout evidence.
-- UI/card/input changes: headless tests plus a real interaction path when possible.
-- New warnings/errors in Godot stdout are blockers unless pre-existing and unrelated.
-- Do not rewrite `engine/` or replace `game/card_scene` without measured failure.
+- One observable fix per slice; run the **smallest** relevant check before the next slice. Git discipline: `.cursor/rules/git-change-management.mdc` (branch before edit, optional `checkpoint:` after verify).
+- **Tabletop visual milestones** (mockup + `web/src/styles/game-board.css` + board HUD components, per `docs/TABLETOP_VISUAL_SYSTEM.md`): may land one milestone per slice with multiple related files; verify with `npm test` (+ `npm run typecheck` if TS changed) and screenshot at 1280×720 and 1920×1080 vs mockup—not one CSS property per commit.
+- Report **exact command + pass/fail**. No "should work" without stdout evidence.
+- **Default (web):** `cd web && npm test` for engine/rules; add `npm run typecheck` when types change; `npm run slop:ci` when cleaning agent-generated slop or touching many UI/engine files; `npm run verify` for full gate; `npm run test:e2e` when UI flows or boardgame.io client wiring change.
+- **Godot:** Only if explicitly editing legacy `.gd` or user requests — `Godot_v4.5.1-stable_win64_console.exe --headless --path C:\GitHub\Self\hogwarts res://tests/run_tests.tscn`. Not the default for web work.
+- New errors in test/typecheck/e2e output are blockers unless clearly pre-existing and unrelated.
+- Do not rewrite `web/src/engine/` or replace `CardFrame` / move shapes without measured failure.

@@ -2,3 +2,10 @@
 .godot/
 /android/
 .DS_Store
+
+# Semble CLI index cache
+.semble/
+
+# aislop local score history (CLI side effect)
+.aislop/history.jsonl
+**/.aislop/history.jsonl
