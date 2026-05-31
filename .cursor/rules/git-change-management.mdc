@@ -1,0 +1,57 @@
+---
+description: Git branch, commit, and worktree discipline for agents (deterministic change management)
+alwaysApply: true
+---
+
+# Git Change Management
+
+Agents optimize for **disciplined change management**, not "task done at any cost." Pair with `agent-slice-verify.mdc`: one slice → verify → optional checkpoint → next slice.
+
+## Branch rules
+
+- **Never edit on `main` or `master`.** Before the first file change: `git switch -c feature/<slug>` (or `fix/`, `chore/`).
+- **One objective per branch.** A second unrelated objective → new branch (prefer `scripts/agent-task.ps1` worktree).
+- **No push** unless the user explicitly asks.
+
+## Commit policy
+
+| When | Message | Requirement |
+|------|---------|-------------|
+| After `cd web && npm run verify` passes (agent checkpoint) | `checkpoint: <objective> — <what passed>` | User did not need to ask; still no push |
+| Finished slice / user asked to commit | Conventional: `feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:` | One logical change per commit |
+| User explicitly WIP | `wip: …` | Rare; user must allow |
+
+**Disallow** bare messages: `updates`, `stuff`, `changes`, `fix`, `commit`.
+
+## Slice sizing
+
+- Target **one logical change** per commit.
+- If staged diff exceeds guard thresholds, **split commits** before continuing (see `scripts/git-guard-staged.mjs`).
+- Override for humans only: `GIT_GUARD_SKIP=1` (documented in `web/README.md`).
+
+## Worktrees
+
+For parallel tasks or long work, prefer a worktree over a dirty main checkout:
+
+```powershell
+.\scripts\agent-task.ps1 -Name "market-layout"
+```
+
+Open Cursor at the printed path; all branch rules still apply.
+
+## Local gates (hooks)
+
+| Hook | Runs |
+|------|------|
+| pre-commit | lint-staged, typecheck, `slop:staged`, git-guard (branch + size) |
+| commit-msg | commitlint (conventional) |
+| pre-push | `npm run verify` |
+
+Do not bypass hooks with `--no-verify` unless the user explicitly requests it.
+
+## Workflow loop
+
+```text
+branch/worktree → edit slice → cd web && npm test (min) or verify (full)
+→ checkpoint commit if useful → next slice → user asks → push/PR
+```

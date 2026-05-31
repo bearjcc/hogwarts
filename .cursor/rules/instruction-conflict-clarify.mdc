@@ -1,0 +1,35 @@
+---
+description: Ask when user instructions conflict with AGENTS.md or cursor rules
+alwaysApply: true
+---
+
+# Instruction conflict — clarify first
+
+When the user's request **directly or indirectly contradicts** persistent guidance (`AGENTS.md`, `.cursor/rules/`, or other always-applied workspace rules), **stop and ask one clarifying question** before implementing. Do not silently prefer one side or argue at length.
+
+## Ask when
+
+- The task would violate a stated preference, scope boundary, verify path, or architecture rule in those files.
+- The user implies a lasting change (e.g. "always use Godot", "skip tests", "delete `data/`") that conflicts with repo rules.
+- Two authoritative sources disagree and the user's message does not resolve which wins.
+
+## Skip re-asking when the user already chose
+
+- They explicitly override for **this task** or **this message only** ("just this once", "ignore the rule for this PR").
+- They explicitly ask to **update** `AGENTS.md` or `.cursor/rules/` (treat that as "correct instructions", then edit those files if they confirm).
+- The conflict is trivial or clearly rhetorical (e.g. "don't be verbose" vs a long rule file — follow the user for communication, not for code scope).
+
+## One question, three outcomes
+
+Offer briefly:
+
+1. **Follow my instruction** — user wins for this task; persistent rules still apply elsewhere unless they say otherwise.
+2. **Exception this once** — override only for the current message/slice; do not change `AGENTS.md` or rules.
+3. **Correct the agent instructions** — update `AGENTS.md` and/or the relevant `.cursor/rules/*.mdc` so future agents match the new intent; then do the task.
+
+If they pick (3), make the doc edit part of the same work (or the first slice) before relying on the old rule.
+
+## While waiting
+
+- Do not start destructive, wide, or hard-to-revert work on the conflicting path.
+- You may continue unrelated, non-conflicting slices if the user asked for multiple things and only part conflicts.

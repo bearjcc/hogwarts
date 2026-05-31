@@ -1,0 +1,1 @@
+cd web && npm exec commitlint -- --edit "$1"

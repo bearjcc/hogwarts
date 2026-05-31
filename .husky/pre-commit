@@ -1,0 +1,5 @@
+cd web
+npx lint-staged
+npm run typecheck
+npm run slop:staged
+node ../scripts/git-guard-staged.mjs
