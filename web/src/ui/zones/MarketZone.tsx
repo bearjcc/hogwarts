@@ -1,11 +1,8 @@
 import type { HogwartsGameState } from '../../engine/types';
+import { getCardInstance } from '../../engine/gameState';
 import { canBuyAtIndex } from '../gameSelectors';
-import {
-  CardFrame,
-  instanceAt,
-  resolveCardImage,
-  resolveCardName,
-} from '../components/CardFrame';
+import { CardFrame, resolveCardImage, resolveCardName } from '../components/CardFrame';
+import { GhostSlot } from '../components/GhostSlot';
 import type { InspectorKind } from '../hooks/useCardInspector';
 
 interface MarketZoneProps {
@@ -25,16 +22,23 @@ export function MarketZone({
   onInspect,
   onZoneClick,
 }: MarketZoneProps) {
+  const slots = G.market.availableCards;
+  const slotCount = Math.max(G.marketSpaces, slots.length);
+
   return (
-    <section className="market-zone" onClick={onZoneClick}>
+    <section className="market-zone" onClick={onZoneClick} aria-label="Hogwarts market">
       <div className="market-rack">
-        <span className="corner-label">Diagon Alley</span>
         <div className="market-body">
           <div className="market-grid">
-            {G.market.availableCards.map((slotId, i) => {
-              if (!slotId) return <div key={i} className="market-empty" />;
-              const inst = instanceAt(G, slotId);
-              if (!inst) return null;
+            {Array.from({ length: slotCount }, (_, i) => {
+              const slotId = slots[i];
+              if (!slotId) {
+                return <GhostSlot key={`ghost-${i}`} kind="portrait" className="market-ghost" />;
+              }
+              const inst = getCardInstance(G, slotId);
+              if (!inst) {
+                return <GhostSlot key={`ghost-${i}`} kind="portrait" className="market-ghost" />;
+              }
               const buyGate = canBuyAtIndex(G, playerId, i);
               return (
                 <CardFrame
@@ -47,11 +51,7 @@ export function MarketZone({
                     if (isMyTurn) onBuy(i);
                   }}
                   onDoubleClick={() =>
-                    onInspect(
-                      resolveCardImage(G, inst),
-                      resolveCardName(G, inst),
-                      'portrait',
-                    )
+                    onInspect(resolveCardImage(G, inst), resolveCardName(G, inst), 'portrait')
                   }
                 />
               );

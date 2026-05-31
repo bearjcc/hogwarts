@@ -19,7 +19,7 @@ export interface HogwartsSetupData {
   seed?: number;
 }
 
-export const HogwartsBattle: Game<HogwartsGameState> = {
+const HogwartsBattle: Game<HogwartsGameState> = {
   name: 'hogwarts-battle',
   minPlayers: 1,
   maxPlayers: 4,

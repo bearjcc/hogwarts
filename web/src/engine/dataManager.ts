@@ -8,14 +8,24 @@ import proficiencies from '@data/heroes/proficiencies.json';
 import campaign from '@data/campaign/campaign.json';
 import houseDice from '@data/heroes/house_dice.json';
 import horcruxes from '@data/horcrux/horcrux.json';
+import encountersData from '@data/encounters/encounters.json';
+import creatureDieData from '@data/creature_die.json';
+import patronusData from '@data/patronus/patronus.json';
+import potionsData from '@data/potions/potions.json';
+import charmsData from '@data/charms/charms.json';
 import type {
   CampaignGame,
   CardDefinition,
+  CharmDefinition,
+  CreatureDieDefinition,
   DarkArtDefinition,
   EffectData,
+  EncounterDefinition,
   HeroDefinition,
   HorcruxDefinition,
   LocationDefinition,
+  PatronusDefinition,
+  PotionDefinition,
   ProficiencyDefinition,
   VillainDefinition,
 } from './types';
@@ -31,6 +41,11 @@ const locationDatabase = locations as Record<string, LocationDefinition>;
 const heroDatabase = heroes as Record<string, HeroDefinition>;
 const proficiencyDatabase = proficiencies as Record<string, ProficiencyDefinition>;
 const horcruxDatabase = horcruxes as Record<string, HorcruxDefinition>;
+const encounterDatabase = encountersData as Record<string, EncounterDefinition>;
+const creatureDieDatabase = creatureDieData as Record<string, CreatureDieDefinition>;
+const patronusDatabase = patronusData as Record<string, PatronusDefinition>;
+const potionDatabase = potionsData as Record<string, PotionDefinition>;
+const charmDatabase = charmsData as Record<string, CharmDefinition>;
 const campaignGames = (campaign as { games: CampaignGame[] }).games;
 const houseDiceDatabase = houseDice as Record<
   string,
@@ -77,6 +92,40 @@ export function getHorcruxIds(): string[] {
   return Object.keys(horcruxDatabase);
 }
 
+export function getEncounter(encounterId: string): EncounterDefinition | undefined {
+  return encounterDatabase[encounterId];
+}
+
+export function getEncountersForSet(setId: string): EncounterDefinition[] {
+  return Object.values(encounterDatabase)
+    .filter((e) => e.set.includes(setId))
+    .sort((a, b) => a.order - b.order);
+}
+
+export function getCreatureDie(dieId: string = 'creature'): CreatureDieDefinition | undefined {
+  return creatureDieDatabase[dieId];
+}
+
+export function getPatronus(patronusId: string): PatronusDefinition | undefined {
+  return patronusDatabase[patronusId];
+}
+
+export function getPatronusForHero(heroId: string): PatronusDefinition | undefined {
+  return Object.values(patronusDatabase).find((p) => p.hero_id === heroId);
+}
+
+export function getPotion(potionId: string): PotionDefinition | undefined {
+  return potionDatabase[potionId];
+}
+
+export function getPotionsForSet(setId: string): PotionDefinition[] {
+  return Object.values(potionDatabase).filter((p) => p.set.includes(setId));
+}
+
+export function getCharmForHero(heroId: string): CharmDefinition | undefined {
+  return Object.values(charmDatabase).find((c) => c.hero_id === heroId);
+}
+
 export function cardHasKeyword(card: CardDefinition | undefined, keyword: string): boolean {
   if (!card) return false;
   if (keyword === 'house_dice' && card.house_dice) return true;
@@ -85,6 +134,10 @@ export function cardHasKeyword(card: CardDefinition | undefined, keyword: string
 
 export function getCampaignGame(gameNumber: number): CampaignGame | undefined {
   return campaignGames.find((g) => g.number === gameNumber);
+}
+
+export function getCampaignGames(): CampaignGame[] {
+  return campaignGames;
 }
 
 export function getStartingDeck(heroId: string): string[] {
@@ -119,13 +172,33 @@ export function buildMarketDeck(gameNumber: number): string[] {
 export function buildVillainDeck(gameNumber: number): string[] {
   const gameConfig = getCampaignGame(gameNumber);
   if (!gameConfig) return [];
-  return [...gameConfig.villain_pool];
+  // Accumulate villain pools from all games up to and including the current game.
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (let n = 1; n <= gameNumber; n += 1) {
+    const cfg = getCampaignGame(n);
+    if (!cfg) continue;
+    for (const id of cfg.villain_pool) {
+      if (!seen.has(id)) {
+        seen.add(id);
+        result.push(id);
+      }
+    }
+  }
+  return result;
 }
 
 export function buildDarkArtsDeck(gameNumber: number): string[] {
   const gameConfig = getCampaignGame(gameNumber);
   if (!gameConfig) return [];
-  return [...gameConfig.dark_arts_deck];
+  // Accumulate dark arts decks from all games up to and including the current game.
+  const result: string[] = [];
+  for (let n = 1; n <= gameNumber; n += 1) {
+    const cfg = getCampaignGame(n);
+    if (!cfg) continue;
+    result.push(...cfg.dark_arts_deck);
+  }
+  return result;
 }
 
 export function buildLocationDeck(gameNumber: number): string[] {
@@ -138,4 +211,6 @@ export function getVillainSlots(gameNumber: number): number {
   return getCampaignGame(gameNumber)?.villain_slots ?? 1;
 }
 
-export { cardDatabase, villainDatabase, darkArtsDatabase, locationDatabase, heroDatabase };
+export function getMarketSpaces(gameNumber: number): number {
+  return getCampaignGame(gameNumber)?.market_spaces ?? 6;
+}

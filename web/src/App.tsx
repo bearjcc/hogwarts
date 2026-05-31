@@ -1,17 +1,46 @@
 import { Client } from 'boardgame.io/react';
-import { Local } from 'boardgame.io/multiplayer';
-import { SocketIO } from 'boardgame.io/multiplayer';
+import { Local, SocketIO } from 'boardgame.io/multiplayer';
 import { useCallback, useEffect, useMemo, useState, type ComponentProps } from 'react';
 import HogwartsBattle, { type HogwartsSetupData } from './game/hogwartsBattle';
 import { GameBoard } from './ui/GameBoard';
-import { clearSession, readSession, writeSession } from './ui/sessionStorage';
+import { getCampaignGames } from './engine/dataManager';
+import {
+  clearSession,
+  readSession,
+  writeSession,
+  readCampaignProgress,
+  readExpansionSelection,
+  writeExpansionSelection,
+  type ExpansionSelection,
+} from './ui/sessionStorage';
 import './styles/game.css';
 
 const SERVER = import.meta.env.VITE_SERVER_URL ?? 'http://localhost:8000';
 const USE_LOCAL = import.meta.env.VITE_USE_LOCAL !== 'false';
 
-const HEROES = ['harry', 'ron', 'hermione', 'neville'] as const;
-const GAME_NUMBERS = [1, 2, 3, 4, 5, 6, 7] as const;
+const CAMPAIGN_GAMES = getCampaignGames();
+const TOTAL_GAMES = CAMPAIGN_GAMES.length;
+
+const EXPANSION_RANGES: Record<keyof ExpansionSelection, { label: string; range: string }> = {
+  base: { label: 'Base Game', range: 'Games 1–7' },
+  monsters: { label: 'Monster Box', range: 'Games 8–11' },
+  potions: { label: 'Charms & Potions', range: 'Games 12–15' },
+};
+
+function gamesForExpansions(selection: ExpansionSelection): number[] {
+  const games: number[] = [];
+  for (const g of CAMPAIGN_GAMES) {
+    const exp = gameExpansion(g.number);
+    if (selection[exp]) games.push(g.number);
+  }
+  return games;
+}
+
+function gameExpansion(gameNumber: number): keyof ExpansionSelection {
+  if (gameNumber <= 7) return 'base';
+  if (gameNumber <= 11) return 'monsters';
+  return 'potions';
+}
 
 function readQueryParams() {
   const params = new URLSearchParams(window.location.search);
@@ -28,6 +57,7 @@ function MatchView({
   gameNumber,
   onMenu,
   onRestart,
+  onNextGame,
 }: {
   matchId: string;
   playerId: string;
@@ -35,12 +65,13 @@ function MatchView({
   gameNumber: number;
   onMenu: () => void;
   onRestart: () => void;
+  onNextGame: () => void;
 }) {
   const Board = useCallback(
     (props: ComponentProps<typeof GameBoard>) => (
-      <GameBoard {...props} onMenu={onMenu} onRestart={onRestart} />
+      <GameBoard {...props} onMenu={onMenu} onRestart={onRestart} onNextGame={onNextGame} />
     ),
-    [onMenu, onRestart],
+    [onMenu, onRestart, onNextGame],
   );
 
   const game = useMemo(
@@ -86,6 +117,9 @@ export function App() {
   const [joinId, setJoinId] = useState('');
   const [showSettings, setShowSettings] = useState(false);
   const [savedSession, setSavedSession] = useState(() => readSession());
+  const [expansions, setExpansions] = useState<ExpansionSelection>(() => readExpansionSelection());
+
+  const campaignProgress = useMemo(() => readCampaignProgress(), []);
 
   useEffect(() => {
     const q = readQueryParams();
@@ -96,25 +130,55 @@ export function App() {
     }
   }, []);
 
-  const enterGame = useCallback(
-    (id: string, pid: string, players: number, game: number) => {
-      setMatchId(id);
-      setPlayerId(pid);
-      setNumPlayers(players);
-      setGameNumber(game);
-      setScreen('game');
-      writeSession({ matchId: id, playerId: pid, numPlayers: players, gameNumber: game });
-    },
-    [],
+  const availableGames = useMemo(() => gamesForExpansions(expansions), [expansions]);
+
+  const currentGameConfig = useMemo(
+    () => CAMPAIGN_GAMES.find((g) => g.number === gameNumber),
+    [gameNumber],
   );
+
+  const maxPlayers = currentGameConfig?.hero_ids.length ?? 4;
+
+  // Clamp player count when game changes
+  useEffect(() => {
+    setNumPlayers((prev) => Math.min(prev, maxPlayers));
+  }, [maxPlayers]);
+
+  // Clamp game number when expansions change
+  useEffect(() => {
+    if (!availableGames.includes(gameNumber)) {
+      setGameNumber(availableGames[0] ?? 1);
+    }
+  }, [availableGames, gameNumber]);
+
+  const enterGame = useCallback((id: string, pid: string, players: number, game: number) => {
+    setMatchId(id);
+    setPlayerId(pid);
+    setNumPlayers(players);
+    setGameNumber(game);
+    setScreen('game');
+    writeSession({ matchId: id, playerId: pid, numPlayers: players, gameNumber: game });
+  }, []);
 
   const returnToMenu = useCallback(() => {
     setScreen('menu');
+    setSavedSession(readSession());
   }, []);
 
   const restartGame = useCallback(() => {
     const id = `local-${Date.now()}`;
     enterGame(id, '0', numPlayers, gameNumber);
+  }, [enterGame, numPlayers, gameNumber]);
+
+  const nextGame = useCallback(() => {
+    const next = gameNumber + 1;
+    if (next <= TOTAL_GAMES) {
+      const nextConfig = CAMPAIGN_GAMES.find((g) => g.number === next);
+      const nextMax = nextConfig?.hero_ids.length ?? 4;
+      const players = Math.min(numPlayers, nextMax);
+      const id = `local-${Date.now()}`;
+      enterGame(id, '0', players, next);
+    }
   }, [enterGame, numPlayers, gameNumber]);
 
   const startLocal = () => {
@@ -151,6 +215,15 @@ export function App() {
     enterGame(data.matchID, '0', numPlayers, gameNumber);
   };
 
+  const toggleExpansion = (key: keyof ExpansionSelection) => {
+    if (key === 'base') return; // base is always on
+    setExpansions((prev) => {
+      const next = { ...prev, [key]: !prev[key] };
+      writeExpansionSelection(next);
+      return next;
+    });
+  };
+
   if (screen === 'game' && matchId) {
     return (
       <div className="app-root">
@@ -161,10 +234,15 @@ export function App() {
           gameNumber={gameNumber}
           onMenu={returnToMenu}
           onRestart={restartGame}
+          onNextGame={nextGame}
         />
       </div>
     );
   }
+
+  const suggestedGame = campaignProgress
+    ? Math.min((campaignProgress.lastCompletedGame ?? 0) + 1, TOTAL_GAMES)
+    : 1;
 
   return (
     <div className="main-menu">
@@ -178,8 +256,8 @@ export function App() {
           <h2>Continue</h2>
           <p className="menu-meta">
             Match {savedSession.matchId.slice(0, 20)}
-            {savedSession.matchId.length > 20 ? '…' : ''} · Player{' '}
-            {savedSession.playerId} · Game {savedSession.gameNumber}
+            {savedSession.matchId.length > 20 ? '…' : ''} · Player {savedSession.playerId} · Game{' '}
+            {savedSession.gameNumber}
           </p>
           <button type="button" className="primary-btn" onClick={resumeSession}>
             Resume last match
@@ -199,32 +277,78 @@ export function App() {
 
       <section className="menu-section">
         <h2>New game</h2>
+
+        <fieldset className="expansion-fieldset">
+          <legend>Expansions</legend>
+          {(['base', 'monsters', 'potions'] as const).map((key) => (
+            <label
+              key={key}
+              className={`expansion-check ${key === 'base' ? 'expansion-locked' : ''}`}
+            >
+              <input
+                type="checkbox"
+                aria-label={`${EXPANSION_RANGES[key].label} (${EXPANSION_RANGES[key].range})`}
+                checked={expansions[key]}
+                onChange={() => toggleExpansion(key)}
+                disabled={key === 'base'}
+              />
+              <span className="expansion-label">
+                <span className="expansion-name">{EXPANSION_RANGES[key].label}</span>
+                <span className="expansion-range">{EXPANSION_RANGES[key].range}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+
+        <label className="menu-field">
+          Campaign game
+          <select value={gameNumber} onChange={(e) => setGameNumber(Number(e.target.value))}>
+            {availableGames.map((n) => {
+              const cfg = CAMPAIGN_GAMES.find((g) => g.number === n);
+              const isSuggested = n === suggestedGame && campaignProgress;
+              return (
+                <option key={n} value={n}>
+                  Game {n}: {cfg?.name ?? `Game ${n}`}
+                  {isSuggested ? ' ★' : ''}
+                </option>
+              );
+            })}
+          </select>
+          {campaignProgress && (
+            <button
+              type="button"
+              className="text-btn"
+              onClick={() => {
+                if (availableGames.includes(suggestedGame)) {
+                  setGameNumber(suggestedGame);
+                }
+              }}
+            >
+              Jump to suggested: Game {suggestedGame}
+            </button>
+          )}
+        </label>
+
         <label className="menu-field">
           Players
-          <select
-            value={numPlayers}
-            onChange={(e) => setNumPlayers(Number(e.target.value))}
-          >
-            {[1, 2, 3, 4].map((n) => (
+          <select value={numPlayers} onChange={(e) => setNumPlayers(Number(e.target.value))}>
+            {Array.from({ length: maxPlayers }, (_, i) => i + 1).map((n) => (
               <option key={n} value={n}>
                 {n}
               </option>
             ))}
           </select>
         </label>
-        <label className="menu-field">
-          Campaign game
-          <select
-            value={gameNumber}
-            onChange={(e) => setGameNumber(Number(e.target.value))}
-          >
-            {GAME_NUMBERS.map((n) => (
-              <option key={n} value={n}>
-                Game {n}
-              </option>
-            ))}
-          </select>
-        </label>
+
+        {currentGameConfig && (
+          <p className="menu-meta game-info">
+            Heroes: {currentGameConfig.hero_ids.join(', ')}
+            {currentGameConfig.special_rules && currentGameConfig.special_rules.length > 0 && (
+              <> · Rules: {currentGameConfig.special_rules.join(', ')}</>
+            )}
+          </p>
+        )}
+
         <button type="button" className="primary-btn" onClick={startLocal}>
           New local game (Player 0)
         </button>
@@ -254,7 +378,6 @@ export function App() {
         <button type="button" className="text-btn" onClick={() => setShowSettings(true)}>
           Settings
         </button>
-        <p className="hero-list">Heroes: {HEROES.join(', ')}</p>
       </section>
 
       {showSettings && (
@@ -262,8 +385,8 @@ export function App() {
           <div className="settings-panel" onClick={(e) => e.stopPropagation()}>
             <h2>Settings</h2>
             <p className="settings-stub">
-              Graphics and animation settings coming soon. Session resume uses local
-              storage only — full save/load is not yet implemented.
+              Graphics and animation settings coming soon. Session resume uses local storage only —
+              full save/load is not yet implemented.
             </p>
             <button type="button" onClick={() => setShowSettings(false)}>
               Close

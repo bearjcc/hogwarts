@@ -46,7 +46,7 @@ const EFFECT_TO_SYMBOL: Record<string, HorcruxSymbol> = {
   draw_cards: 'draw',
 };
 
-export function getHorcruxOrder(): string[] {
+function getHorcruxOrder(): string[] {
   return Object.values(horcruxDatabase)
     .sort((a, b) => a.order - b.order)
     .map((h) => h.id);
@@ -106,11 +106,15 @@ function resolveHorcruxEffects(
   effects: EffectData[],
   source: string,
 ): void {
-  resolveEffects(effects, {
-    sourcePlayerId: playerId,
-    source,
-    autoResolve: true,
-  }, state);
+  resolveEffects(
+    effects,
+    {
+      sourcePlayerId: playerId,
+      source,
+      autoResolve: true,
+    },
+    state,
+  );
 }
 
 function fireActiveOngoing(
@@ -264,7 +268,11 @@ export function assignHouseDiceSymbolToHorcrux(
   return true;
 }
 
-export function useHorcruxReward(state: HogwartsGameState, playerId: string, horcruxId: string): boolean {
+export function useHorcruxReward(
+  state: HogwartsGameState,
+  playerId: string,
+  horcruxId: string,
+): boolean {
   const player = state.players[playerId];
   const reward = getHorcrux(horcruxId)?.reward;
   if (!player?.destroyedHorcruxIds.includes(horcruxId)) return false;

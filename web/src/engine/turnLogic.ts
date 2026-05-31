@@ -1,5 +1,10 @@
-import type { EffectData, GamePhase, HogwartsGameState, VillainState } from './types';
-import { createEmptyPlayer } from './types';
+import {
+  createEmptyPlayer,
+  type EffectData,
+  type GamePhase,
+  type HogwartsGameState,
+  type VillainState,
+} from './types';
 import {
   allLocationsControlled,
   allVillainsDefeated,
@@ -13,7 +18,6 @@ import {
   refillMarket,
   resetTurnCounters,
   shuffleArray,
-  stunPlayer,
 } from './gameState';
 import {
   buildDarkArtsDeck,
@@ -21,6 +25,7 @@ import {
   buildMarketDeck,
   buildVillainDeck,
   getCampaignGame,
+  getCampaignGames,
   getCard,
   getDarkArt,
   getHero,
@@ -28,12 +33,15 @@ import {
   getStartingDeck,
   getVillain,
   getVillainSlots,
+  getMarketSpaces,
 } from './dataManager';
-import { resolveEffects, fireOnDiscardEffect, fireVillainTrigger, resolveEffect } from './effectResolver';
 import {
-  isVillainEffectBlocked,
-  resolveVillainOngoingAtPhase,
-} from './villainEffects';
+  resolveEffects,
+  fireOnDiscardEffect,
+  fireVillainTrigger,
+  resolveEffect,
+} from './effectResolver';
+import { isVillainEffectBlocked, resolveVillainOngoingAtPhase } from './villainEffects';
 import { onHeroSpellPlayed } from './heroAbilities';
 import {
   fireCreatureKilledProficiencies,
@@ -54,6 +62,20 @@ import {
   onHorcruxTurnEnd,
   onHorcruxTurnStart,
 } from './horcruxes';
+import {
+  allEncountersCompleted,
+  checkEncounterCompletion,
+  getEncounterHandDrawLimit,
+  initializeEncounters,
+  onEncounterCardAcquired,
+  onEncounterCardPlayed,
+  onEncounterCreatureDefeated,
+  onEncounterVillainDefeated,
+  resetEncounterTurnCounters,
+} from './encounters';
+import { assignPatronus } from './patronus';
+import { initializePotions, resetPotionTurnCounters } from './potions';
+import { initializeCharms, resetCharmTurnCounters } from './charms';
 
 export { useProficiency };
 
@@ -63,6 +85,17 @@ export function setupGame(
   heroIds: string[],
   seed = Date.now() % 1_000_000,
 ): void {
+  const allGames = getCampaignGames();
+  const minGame = allGames.length > 0 ? allGames[0]!.number : 1;
+  const maxGame = allGames.length > 0 ? allGames[allGames.length - 1]!.number : 1;
+  let validatedGameNumber = gameNumber;
+  if (gameNumber < minGame || gameNumber > maxGame) {
+    console.warn(
+      `setupGame: gameNumber ${gameNumber} out of range [${minGame}, ${maxGame}], clamping to valid range`,
+    );
+    validatedGameNumber = Math.max(minGame, Math.min(maxGame, gameNumber));
+  }
+
   Object.assign(state, {
     ...state,
     players: {},
@@ -75,11 +108,13 @@ export function setupGame(
     darkArtsDeck: [],
     darkArtsDiscard: [],
     darkArtsPlayedThisTurn: [],
-    market: { availableCards: ['', '', '', '', '', ''], deck: [] },
+    darkArtsRemainingToReveal: 0,
+    market: { availableCards: [], deck: [] },
+    marketSpaces: 6, // overridden below from campaign config
     turnOrder: [...heroIds],
     currentPhase: 'SETUP' as GamePhase,
     turnNumber: 0,
-    gameNumber,
+    gameNumber: validatedGameNumber,
     isGameOver: false,
     isVictory: false,
     cardInstances: {},
@@ -95,6 +130,10 @@ export function setupGame(
     healOccurredThisTurn: false,
     horcruxState: null,
     horcruxHealingBlockedThisTurn: false,
+    encounterState: null,
+    diceRolledThisTurn: 0,
+    potionState: null,
+    charmState: null,
   });
 
   initializeRng(seed, state);
@@ -118,23 +157,28 @@ export function setupGame(
 
   if (heroIds.length > 0) state.currentPlayerId = heroIds[0]!;
 
-  state.villainDeck = buildVillainDeck(gameNumber);
+  state.villainDeck = buildVillainDeck(validatedGameNumber);
   shuffleArray(state.villainDeck);
 
-  const slots = getVillainSlots(gameNumber);
+  const slots = getVillainSlots(validatedGameNumber);
   for (let i = 0; i < slots; i += 1) {
     const villainId = state.villainDeck.shift();
     if (villainId) state.activeVillains.push(createVillainState(villainId));
   }
 
-  state.darkArtsDeck = buildDarkArtsDeck(gameNumber);
+  state.darkArtsDeck = buildDarkArtsDeck(validatedGameNumber);
   shuffleArray(state.darkArtsDeck);
 
-  state.locationDeck = buildLocationDeck(gameNumber);
-  shuffleArray(state.locationDeck);
+  // Location stack is ordered (corner numbering); do not shuffle (see core-base-rules.md).
+  state.locationDeck = buildLocationDeck(validatedGameNumber);
   revealNextLocation(state);
 
-  const marketIds = buildMarketDeck(gameNumber);
+  // Set market spaces from campaign config (Game 1 = 4, others = 6)
+  const marketSpaceCount = getMarketSpaces(validatedGameNumber);
+  state.marketSpaces = marketSpaceCount;
+  state.market.availableCards = Array.from({ length: marketSpaceCount }, () => '');
+
+  const marketIds = buildMarketDeck(validatedGameNumber);
   shuffleArray(marketIds);
   const marketInstances: string[] = [];
   for (const cardId of marketIds) {
@@ -146,12 +190,45 @@ export function setupGame(
   refillMarket(state);
 
   for (const heroId of heroIds) {
-    for (let i = 0; i < 6; i += 1) drawCardForPlayer(state, heroId);
+    for (let i = 0; i < 5; i += 1) drawCardForPlayer(state, heroId);
   }
 
-  const campaign = getCampaignGame(gameNumber);
+  const campaign = getCampaignGame(validatedGameNumber);
+
+  // Assign proficiencies for games that use them (Game 6+)
+  if (campaign?.proficiency_pool?.length) {
+    const pool = [...campaign.proficiency_pool];
+    shuffleArray(pool);
+    let idx = 0;
+    for (const heroId of heroIds) {
+      const player = state.players[heroId];
+      if (player && pool[idx % pool.length]) {
+        player.proficiencyId = pool[idx % pool.length]!;
+      }
+      idx += 1;
+    }
+  }
+
   if (campaign?.special_rules?.includes('horcrux')) {
     initializeHorcruxes(state);
+  }
+
+  if (campaign?.special_rules?.includes('encounter')) {
+    initializeEncounters(state, validatedGameNumber);
+  }
+
+  if (campaign?.special_rules?.includes('patronus')) {
+    for (const heroId of heroIds) {
+      assignPatronus(state, heroId, heroId);
+    }
+  }
+
+  if (campaign?.special_rules?.includes('charm')) {
+    initializeCharms(state, validatedGameNumber);
+  }
+
+  if (campaign?.special_rules?.includes('potion')) {
+    initializePotions(state, validatedGameNumber);
   }
 
   state.turnNumber = 0;
@@ -191,6 +268,9 @@ export function startTurn(state: HogwartsGameState): void {
 
   state.turnNumber += 1;
   resetTurnCounters(state);
+  resetEncounterTurnCounters(state);
+  resetCharmTurnCounters(state);
+  state.diceRolledThisTurn = 0;
   onHorcruxTurnStart(state);
 
   const player = getPlayer(state, state.currentPlayerId);
@@ -199,47 +279,95 @@ export function startTurn(state: HogwartsGameState): void {
     player.health = player.maxHealth;
   }
 
-  executeDarkArtsPhase(state);
-}
+  // Bug 4 fix: Fire villain ongoing effects with play_before_dark_arts before dark arts phase
+  executeVillainPhaseBeforeDarkArts(state);
 
-function executeDarkArtsPhase(state: HogwartsGameState): void {
-  state.currentPhase = 'DARK_ARTS';
+  // Calculate how many dark arts cards to reveal this turn.
+  // The actual reveal happens one card at a time via revealNextDarkArtsCard
+  // so the UI can render between reveals.
   const loc = state.currentLocation;
-  if (!loc) {
-    executeVillainPhase(state);
-    return;
-  }
-
-  for (let i = 0; i < loc.darkArtsToReveal; i += 1) {
-    const eventId = drawDarkArtsEvent(state);
-    if (!eventId) break;
-    const darkArt = getDarkArt(eventId);
-    resolveEffects(darkArt?.effects ?? [], {
-      sourcePlayerId: state.currentPlayerId,
-      source: 'dark_arts',
-      autoResolve: true,
-    }, state);
-  }
-
-  executeVillainPhase(state);
+  state.darkArtsRemainingToReveal = loc?.darkArtsToReveal ?? 0;
+  state.currentPhase = loc?.darkArtsToReveal ? 'DARK_ARTS' : 'HERO_ACTION';
 }
 
-function executeVillainPhase(state: HogwartsGameState): void {
+/**
+ * Bug 4 fix: Execute villain ongoing effects for villains with play_before_dark_arts: true.
+ * Called at the start of the turn, before the dark arts phase.
+ */
+export function executeVillainPhaseBeforeDarkArts(state: HogwartsGameState): void {
+  for (const villain of state.activeVillains) {
+    if (!villain.isActive) continue;
+    if (isVillainEffectBlocked(state, villain.villainId)) continue;
+    const villainData = getVillain(villain.villainId);
+    if (!villainData?.play_before_dark_arts) continue;
+    const ongoing = villainData.ongoing_effect;
+    if (ongoing) {
+      resolveVillainOngoingAtPhase(
+        ongoing,
+        state,
+        {
+          sourcePlayerId: state.currentPlayerId,
+          source: 'villain',
+          villainId: villain.villainId,
+          autoResolve: true,
+        },
+        resolveEffect,
+      );
+    }
+  }
+}
+
+export function executeVillainPhase(state: HogwartsGameState): void {
   state.currentPhase = 'VILLAIN_PHASE';
   for (const villain of state.activeVillains) {
     if (!villain.isActive) continue;
     if (isVillainEffectBlocked(state, villain.villainId)) continue;
-    const ongoing = getVillain(villain.villainId)?.ongoing_effect;
+    const villainData = getVillain(villain.villainId);
+    // Bug 4 fix: Skip villains whose effects already fired before dark arts
+    if (villainData?.play_before_dark_arts) continue;
+    const ongoing = villainData?.ongoing_effect;
     if (ongoing) {
-      resolveVillainOngoingAtPhase(ongoing, state, {
-        sourcePlayerId: state.currentPlayerId,
-        source: 'villain',
-        villainId: villain.villainId,
-        autoResolve: true,
-      }, resolveEffect);
+      resolveVillainOngoingAtPhase(
+        ongoing,
+        state,
+        {
+          sourcePlayerId: state.currentPlayerId,
+          source: 'villain',
+          villainId: villain.villainId,
+          autoResolve: true,
+        },
+        resolveEffect,
+      );
     }
   }
   state.currentPhase = 'HERO_ACTION';
+}
+
+function revealNextDarkArtsCard(state: HogwartsGameState): void {
+  if (state.darkArtsRemainingToReveal <= 0) return;
+  state.currentPhase = 'DARK_ARTS';
+  const eventId = drawDarkArtsEvent(state);
+  state.darkArtsRemainingToReveal -= 1;
+  if (!eventId) return;
+  const darkArt = getDarkArt(eventId);
+  resolveEffects(
+    darkArt?.effects ?? [],
+    {
+      sourcePlayerId: state.currentPlayerId,
+      source: 'dark_arts',
+      autoResolve: true,
+    },
+    state,
+  );
+}
+
+export function completeDarkArtsPhase(state: HogwartsGameState): void {
+  while (state.darkArtsRemainingToReveal > 0) {
+    revealNextDarkArtsCard(state);
+  }
+  if (state.currentPhase === 'DARK_ARTS') {
+    executeVillainPhase(state);
+  }
 }
 
 export function playCard(
@@ -272,17 +400,25 @@ export function playCard(
     onHorcruxAllyPlayed(state, playerId);
   }
 
-  resolveEffects(card?.effects ?? [], {
-    sourcePlayerId: playerId,
-    sourceCardInstanceId: cardInstanceId,
-    source: 'card_play',
-    autoResolve: false,
-  }, state);
+  resolveEffects(
+    card?.effects ?? [],
+    {
+      sourcePlayerId: playerId,
+      sourceCardInstanceId: cardInstanceId,
+      source: 'card_play',
+      autoResolve: false,
+    },
+    state,
+  );
+
+  if (card) {
+    onEncounterCardPlayed(state, playerId, card.type, card.cost);
+  }
 
   if (
-    player.spellsPlayedThisTurn >= 1
-    && player.itemsPlayedThisTurn >= 1
-    && player.alliesPlayedThisTurn >= 1
+    player.spellsPlayedThisTurn >= 1 &&
+    player.itemsPlayedThisTurn >= 1 &&
+    player.alliesPlayedThisTurn >= 1
   ) {
     onCardTypesPlayed(state, playerId);
   }
@@ -298,8 +434,8 @@ function hasManualChoice(effect: EffectData): boolean {
   }
   if (effect.type === 'conditional') {
     return Boolean(
-      (effect.then && hasManualChoice(effect.then))
-      || (effect.else && hasManualChoice(effect.else)),
+      (effect.then && hasManualChoice(effect.then)) ||
+      (effect.else && hasManualChoice(effect.else)),
     );
   }
   return false;
@@ -374,11 +510,7 @@ function shouldAcquireToTopOfDeck(
   return false;
 }
 
-export function buyCard(
-  state: HogwartsGameState,
-  playerId: string,
-  marketIndex: number,
-): boolean {
+export function buyCard(state: HogwartsGameState, playerId: string, marketIndex: number): boolean {
   if (state.currentPhase !== 'HERO_ACTION') return false;
   const player = getPlayer(state, playerId);
   if (!player) return false;
@@ -392,6 +524,7 @@ export function buyCard(
   if (player.moneyTokens < cost) return false;
 
   player.moneyTokens -= cost;
+  player.moneyTokensSpentThisTurn += cost;
   state.market.availableCards[marketIndex] = '';
   ci.ownerPlayer = playerId;
 
@@ -411,6 +544,7 @@ export function buyCard(
   }
 
   onHorcruxCardAcquired(state, playerId, card?.cost ?? 0);
+  onEncounterCardAcquired(state, cost);
 
   if (shouldTriggerCardCostPurchase(state, cost)) {
     fireVillainTrigger(state, 'deal_damage_on_card_cost', {
@@ -436,6 +570,7 @@ export function attackVillainWithAmount(
   playerId: string,
   villainIndex: number,
   amount: number,
+  bypassAttackLimit = false,
 ): boolean {
   if (state.currentPhase !== 'HERO_ACTION') return false;
   const player = getPlayer(state, playerId);
@@ -443,6 +578,11 @@ export function attackVillainWithAmount(
   const villain = state.activeVillains[villainIndex];
   if (!villain?.isActive) return false;
   if (!canAssignAttackToVillain(state, villain.villainId)) return false;
+
+  // Bug 1 fix: Enforce one attack per villain per turn unless bypassed
+  const villainKey = villain.villainId;
+  const timesAttacked = player.villainsAttackedThisTurn[villainKey] ?? 0;
+  if (timesAttacked > 0 && !bypassAttackLimit) return false;
 
   const villainData = getVillain(villain.villainId);
   if (villainData?.type === 'creature') {
@@ -452,9 +592,11 @@ export function attackVillainWithAmount(
   const damage = Math.min(amount, player.attackTokens);
   player.attackTokens -= damage;
   villain.currentHp -= damage;
+  player.villainsAttackedThisTurn[villainKey] = timesAttacked + 1;
   onHorcruxAttackAssigned(state, playerId, damage);
 
-  if (villain.currentHp <= 0) defeatVillain(state, villainIndex, villainData?.type === 'creature', playerId);
+  if (villain.currentHp <= 0)
+    defeatVillain(state, villainIndex, villainData?.type === 'creature', playerId);
 
   return true;
 }
@@ -472,15 +614,23 @@ function defeatVillain(
   if (killer) killer.villainsKilledThisTurn += 1;
   const data = getVillain(villain.villainId);
   if (data?.death_effect && data.death_effect.type !== 'none') {
-    resolveEffects([data.death_effect], {
-      sourcePlayerId: killerId ?? state.currentPlayerId,
-      source: 'villain_death',
-      villainId: villain.villainId,
-      autoResolve: true,
-    }, state);
+    resolveEffects(
+      [data.death_effect],
+      {
+        sourcePlayerId: killerId ?? state.currentPlayerId,
+        source: 'villain_death',
+        villainId: villain.villainId,
+        autoResolve: true,
+      },
+      state,
+    );
   }
   if (isCreature && killerId) {
     fireCreatureKilledProficiencies(state, killerId);
+    onEncounterCreatureDefeated(state, killerId);
+  }
+  if (!isCreature && killerId) {
+    onEncounterVillainDefeated(state, killerId);
   }
 }
 
@@ -493,12 +643,13 @@ function executeCleanupPhase(state: HogwartsGameState): void {
   const player = getPlayer(state, state.currentPlayerId);
   if (!player) return;
 
+  // Bug 2 fix: Pass isCleanup flag so detention damage is suppressed during cleanup
   while (player.hand.length > 0) {
     const id = player.hand.pop()!;
     player.discard.push(id);
     const ci = getCardInstance(state, id);
     if (ci) ci.zone = 'discard';
-    fireOnDiscardEffect(state, id, state.currentPlayerId);
+    fireOnDiscardEffect(state, id, state.currentPlayerId, true);
   }
 
   while (player.playArea.length > 0) {
@@ -506,15 +657,27 @@ function executeCleanupPhase(state: HogwartsGameState): void {
     player.discard.push(id);
     const ci = getCardInstance(state, id);
     if (ci) ci.zone = 'discard';
-    fireOnDiscardEffect(state, id, state.currentPlayerId);
+    fireOnDiscardEffect(state, id, state.currentPlayerId, true);
   }
 
   player.attackTokens = 0;
   player.moneyTokens = 0;
+  player.moneyTokensSpentThisTurn = 0;
 
   onHorcruxTurnEnd(state);
 
-  for (let i = 0; i < 6; i += 1) drawCardForPlayer(state, state.currentPlayerId);
+  if (state.encounterState) {
+    checkEncounterCompletion(state, state.currentPlayerId);
+  }
+
+  // Reset potion gathered ingredients at end of turn
+  if (state.potionState) {
+    resetPotionTurnCounters(state);
+  }
+
+  const drawLimit = getEncounterHandDrawLimit(state);
+  const cardsToDraw = drawLimit ?? 5;
+  for (let i = 0; i < cardsToDraw; i += 1) drawCardForPlayer(state, state.currentPlayerId);
 
   refillMarket(state);
   resolveLocationControlAtCleanup(state);
@@ -561,6 +724,7 @@ function reviveStunnedHeroes(state: HogwartsGameState): void {
 }
 
 export function checkWinCondition(state: HogwartsGameState): boolean {
+  if (state.encounterState && !allEncountersCompleted(state)) return false;
   if (allVillainsDefeated(state)) {
     state.isGameOver = true;
     state.isVictory = true;
@@ -588,5 +752,3 @@ export function resolveChoice(state: HogwartsGameState, optionIndex: number): bo
   continuePlayAllDecisionQueue(state, pending.context.sourcePlayerId ?? state.currentPlayerId);
   return true;
 }
-
-export { stunPlayer, createVillainState, revealNextLocation };

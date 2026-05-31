@@ -1,0 +1,112 @@
+---
+description: Living repo map for Hogwarts Battle agents — update when you learn or change structure
+alwaysApply: true
+---
+
+# Hogwarts Battle — Repo Knowledge Bank
+
+**Maintainers:** Every agent should read this first, then **append or edit** facts you verify. Keep sections short; delete stale bullets. Bump `last_audited` when you re-scan the tree.
+
+`last_audited`: **2026-05-31** (git hygiene + aislop hooks)
+
+---
+
+## Active stack (source of truth)
+
+| Layer | Location | Notes |
+|-------|----------|--------|
+| **Runtime** | `web/` | Vite + React 19 + TypeScript + **boardgame.io** 0.50 |
+| Rules / state | `web/src/engine/` | Pure TS; Vitest in `web/tests/engine.test.ts` |
+| Moves + setup | `web/src/game/hogwartsBattle.ts` | `Game<HogwartsGameState>`; UI calls `moves.*` only |
+| Board UI | `web/src/ui/GameBoard.tsx`, `CardFrame.tsx` | CSS: `web/src/styles/game-board.css` |
+| Multiplayer | `web/server/index.ts` | Koa; dev proxy `/games` → port 8000 |
+| Shared data | `data/*.json` | Loaded via `web/src/engine/dataManager.ts` (`@data` alias) |
+| Card art | `images/` | Dev server `/images`; `web/src/assets/images.ts` |
+
+**Boot:** `web/src/main.tsx` → `App.tsx` (menu → `Client` + `GameBoard`). Not Godot.
+
+**Code search:** [Semble](https://github.com/MinishLab/semble) — user MCP `semble` in `~/.cursor/mcp.json` (`--content all`); CLI/sub-agent workflow in `AGENTS.md` § Code search; sub-agent `.cursor/agents/semble-search.md`. Requires [uv](https://docs.astral.sh/uv/); index cache `.semble/` (gitignored).
+
+**Verify (report exact command + pass/fail):**
+
+```powershell
+cd web
+npm run verify    # test + typecheck + slop:ci (aislop)
+# Git hooks (repo root .husky/): pre-commit → typecheck + slop:staged; pre-push → verify
+# Agent worktree: .\scripts\agent-task.ps1 -Name "<slug>"
+# or separately:
+npm test
+npm run typecheck
+npm run slop      # human-readable score
+# optional UI smoke:
+npm run test:e2e
+```
+
+Last known: `npm test` pass (591 tests); `npm run typecheck` clean; aislop baseline score ~33, `slop:ci` failBelow 25 (2026-05-31).
+
+---
+
+## Legacy Godot (reference + cleanup)
+
+Godot 4 attempt **failed as the shipping client**; do **not** extend Godot for new features unless the user explicitly asks.
+
+| Still in repo | Role |
+|---------------|------|
+| `engine/**/*.gd` | Original rules reference; **ported in part** to `web/src/engine/` |
+| `ui/**`, `game/**` | Scenes/panels/metrics inspiration; layout truth is mockup + web CSS |
+| `project.godot`, `tests/run_tests.tscn` | Old headless tests — not the default verify path |
+| `addons/deckbuilder-framework/` | Unused by web; keep until extraction done |
+
+**Deletion policy:** After a Godot file’s behavior/data is reflected in `web/` (or `data/`), grep for references; if none, **delete that file** and note it under *Changelog* below. Do not mass-delete `images/`, `data/`, `docs/rules/`, or PDFs without user approval.
+
+**When editing `.gd`/`.tscn`:** See `.cursor/rules/godot-legacy-reference.mdc` (read-only mining).
+
+---
+
+## Layout & UX (unchanged intent, web implementation)
+
+- Visual spec: `docs/mockups/hogwarts-game-screen-mockup.html`, `docs/UI_LAYOUT_REPORT.md`
+- Size token: CSS `--board-card-h` in `web/src/styles/game-board.css` (was `ui/layout/game_screen_metrics.gd`)
+- Tabletop density, 2×3 market, hidden facedown market/DA piles, threat column > market — see `tabletop-game-ui.mdc` and `AGENTS.md`
+
+---
+
+## Engine port status (high level)
+
+| Godot concept | Web home |
+|---------------|----------|
+| `GameState`, setup | `web/src/engine/types.ts`, `gameState.ts`, `turnLogic.setupGame` |
+| Turn / phases | `turnLogic.ts` + `hogwartsBattle.ts` moves |
+| Effects | `effectResolver.ts` (subset of GD handlers; grow as needed) |
+| Data load | `dataManager.ts` reads repo `data/` |
+
+Gaps agents should treat as normal backlog: full campaign UI, save/resume, settings, animation polish, parity with all GD effect handlers — check `web/tests/engine.test.ts` and TODOs in TS before assuming parity.
+
+---
+
+## Docs map (trust order)
+
+1. `web/README.md` — commands, multiplayer
+2. `docs/mockups/hogwarts-game-screen-mockup.html` — layout
+3. `docs/ARCHITECTURE.md`, `docs/DATA_GUIDE.md` — **conceptual**; many paths still say Godot — prefer this rule + `web/src` for paths
+4. `docs/rules/hogwarts-battle-rulebook.html` — player-facing rules (generated)
+5. Root `README.md` — **stale Godot-first** until someone updates it
+
+---
+
+## How agents update this file
+
+1. Re-scan only what your task touches; don’t rewrite the whole doc.
+2. Add dated bullets under **Changelog** or fix wrong rows in tables above.
+3. If verification commands change, update **Verify** and `last_audited`.
+4. Do not duplicate long prose from `AGENTS.md` — cross-link preferences there; put **paths, commands, and port status** here.
+
+### Changelog
+
+- **2026-05-31:** Git hygiene — `.cursor/rules/git-change-management.mdc`, `.husky/` pre-commit/commit-msg/pre-push, `scripts/git-guard-staged.mjs`, `scripts/agent-task.ps1`, `commitlint.config.js`, merged CI `.github/workflows/web-quality.yml`.
+- **2026-05-31:** Aislop hygiene — `web/.aislop/rules.yml`, `web/knip.json`, score 17→33, `failBelow` 25; removed thin wrappers and dead re-exports; architecture engine enabled.
+- **2026-05-24:** Ascension UI borrow list + mockup/web parity table in `digital-card-game-layout.mdc`; cross-link in `docs/UI_LAYOUT_REPORT.md` §1.4.
+- **2026-05-24:** Semble setup — user MCP, `AGENTS.md` search section, `.cursor/agents/semble-search.md`, `.semble/` gitignore.
+- **2026-05-23:** Added `instruction-conflict-clarify.mdc` — ask user when request conflicts with `AGENTS.md` / cursor rules (follow, one-time exception, or update docs).
+- **2026-05-23:** Added cursor rules `digital-card-game-layout.mdc`, `effect-resolution-ux.mdc`, `tabletop-boardgameio.mdc` (cross-game layout research + resolution queue + bg.io constitution).
+- **2026-05-23:** Documented switch to boardgame.io (`web/`) as primary; Godot demoted to legacy/reference; default verify is `npm test` / `typecheck` in `web/`.

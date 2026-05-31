@@ -1,0 +1,55 @@
+# Hogwarts Battle (web/) — aislop quality gate for agent-generated code.
+# Baseline (2026-05-31): score 33 on `npm run slop` with architecture rules + knip config.
+
+version: 1
+
+exclude:
+  - node_modules
+  - dist
+  - build
+  - coverage
+
+engines:
+  format: true
+  lint: true
+  code-quality: true
+  ai-slop: true
+  architecture: true
+  security: true
+
+quality:
+  # Large engine port files; tighten as modules are split
+  maxFunctionLoc: 120
+  maxFileLoc: 1100
+  maxNesting: 6
+  maxParams: 8
+
+rules:
+  # boardgame.io move names — not React hooks
+  react-hooks/rules-of-hooks: off
+  # Card/tabletop UI uses div handlers; tracked separately from eslint
+  jsx-a11y/click-events-have-key-events: warning
+  jsx-a11y/no-static-element-interactions: warning
+  jsx-a11y/prefer-tag-over-role: warning
+  # Public engine/game API surface — knip false positives
+  knip/exports: warning
+  knip/devDependencies: off
+
+scoring:
+  weights:
+    format: 0.5
+    lint: 1.0
+    code-quality: 1.0
+    ai-slop: 1.5
+    architecture: 1.0
+    security: 2.0
+  thresholds:
+    good: 75
+    ok: 50
+
+ci:
+  failBelow: 25
+  format: json
+
+telemetry:
+  enabled: false

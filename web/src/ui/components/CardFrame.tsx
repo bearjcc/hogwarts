@@ -1,7 +1,6 @@
 import { cardImageUrl } from '../../assets/images';
 import type { CardInstance, HogwartsGameState } from '../../engine/types';
 import { getCard, getDarkArt, getHero, getLocation, getVillain } from '../../engine/dataManager';
-import { getCardInstance } from '../../engine/gameState';
 
 interface CardFrameProps {
   image: string;
@@ -15,6 +14,7 @@ interface CardFrameProps {
   onFocus?: () => void;
   children?: React.ReactNode;
   className?: string;
+  ariaLabel?: string;
 }
 
 export function CardFrame({
@@ -29,6 +29,7 @@ export function CardFrame({
   onFocus,
   children,
   className = '',
+  ariaLabel,
 }: CardFrameProps) {
   const selectedClass = selected ? ' selected' : '';
   const disabledClass = disabled ? ' disabled' : '';
@@ -59,6 +60,7 @@ export function CardFrame({
         className={tileClass}
         disabled={blocksAllInput}
         aria-disabled={disabled || undefined}
+        aria-label={ariaLabel}
         onClick={clickHandler}
         onDoubleClick={doubleClickHandler}
         onContextMenu={handleContextMenu}
@@ -76,6 +78,7 @@ export function CardFrame({
         role="button"
         tabIndex={disabled ? -1 : 0}
         aria-disabled={disabled || undefined}
+        aria-label={ariaLabel}
         onClick={clickHandler}
         onDoubleClick={doubleClickHandler}
         onContextMenu={handleContextMenu}
@@ -90,7 +93,11 @@ export function CardFrame({
     );
   }
 
-  return <div className={tileClass}>{inner}</div>;
+  return (
+    <div className={tileClass} aria-label={ariaLabel}>
+      {inner}
+    </div>
+  );
 }
 
 export function resolveCardImage(_state: HogwartsGameState, instance: CardInstance): string {
@@ -116,8 +123,4 @@ export function getDarkArtImage(darkArtId: string): string {
 
 export function getHeroName(heroId: string): string {
   return getHero(heroId)?.name ?? heroId;
-}
-
-export function instanceAt(state: HogwartsGameState, instanceId: string): CardInstance | null {
-  return getCardInstance(state, instanceId);
 }

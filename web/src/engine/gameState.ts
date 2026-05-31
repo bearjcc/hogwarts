@@ -21,7 +21,7 @@ export function registerHeroCardDrawnHook(
   onHeroCardDrawnHook = hook;
 }
 
-export class SeededRng {
+class SeededRng {
   private state: number;
 
   constructor(seed: number) {
@@ -61,10 +61,7 @@ export function rngNextInt(maxExclusive: number): number {
   return rng.nextInt(maxExclusive);
 }
 
-export function createCardInstance(
-  state: HogwartsGameState,
-  cardId: string,
-): CardInstance {
+export function createCardInstance(state: HogwartsGameState, cardId: string): CardInstance {
   const instanceId = `card_${cardId}_${state.nextInstanceCounter}_${rng.nextInt(10000)}`;
   state.nextInstanceCounter += 1;
   const instance: CardInstance = {
@@ -77,10 +74,7 @@ export function createCardInstance(
   return instance;
 }
 
-export function getCardInstance(
-  state: HogwartsGameState,
-  instanceId: string,
-): CardInstance | null {
+export function getCardInstance(state: HogwartsGameState, instanceId: string): CardInstance | null {
   return state.cardInstances[instanceId] ?? null;
 }
 
@@ -92,17 +86,11 @@ export function getCurrentPlayer(state: HogwartsGameState) {
   return getPlayer(state, state.currentPlayerId);
 }
 
-export function advanceToNextPlayer(state: HogwartsGameState): void {
-  if (state.turnOrder.length === 0) return;
-  const idx = state.turnOrder.indexOf(state.currentPlayerId);
-  const next = (idx + 1) % state.turnOrder.length;
-  state.currentPlayerId = state.turnOrder[next]!;
-}
-
 export function resetTurnCounters(state: HogwartsGameState): void {
   for (const player of Object.values(state.players)) {
     player.attackTokens = 0;
     player.moneyTokens = 0;
+    player.moneyTokensSpentThisTurn = 0;
     player.spellsPlayedThisTurn = 0;
     player.itemsPlayedThisTurn = 0;
     player.alliesPlayedThisTurn = 0;
@@ -112,8 +100,12 @@ export function resetTurnCounters(state: HogwartsGameState): void {
     player.proficiencyUsedThisTurn = false;
     player.healAmountThisTurn = 0;
     player.attackedCreatureThisTurn = false;
+    player.patronusUsedThisTurn = false;
+    player.patronusShield = false;
+    player.villainsAttackedThisTurn = {};
   }
   state.darkArtsPlayedThisTurn = [];
+  state.darkArtsRemainingToReveal = 0;
   state.playAllDecisionQueue = [];
   state.attackAssignments = {};
   state.healingPreventedThisTurn = false;
@@ -122,6 +114,7 @@ export function resetTurnCounters(state: HogwartsGameState): void {
   state.damageDealtThisTurn = 0;
   state.healOccurredThisTurn = false;
   state.horcruxHealingBlockedThisTurn = false;
+  state.diceRolledThisTurn = 0;
   for (const player of Object.values(state.players)) {
     player.firstCardDrawnThisTurn = false;
   }
@@ -170,10 +163,15 @@ export function allLocationsControlled(state: HogwartsGameState): boolean {
 export function stunPlayer(state: HogwartsGameState, playerId: string): boolean {
   const player = getPlayer(state, playerId);
   if (!player || player.isStunned) return false;
+  if (player.patronusShield) {
+    player.patronusShield = false;
+    return false;
+  }
   player.isStunned = true;
   player.health = 0;
   player.attackTokens = 0;
   player.moneyTokens = 0;
+  player.moneyTokensSpentThisTurn = 0;
   const discardCount = Math.floor(player.hand.length / 2);
   for (let i = 0; i < discardCount; i += 1) {
     const cardId = player.hand.pop();
@@ -228,19 +226,42 @@ export function drawDarkArtsEvent(state: HogwartsGameState): string {
   return eventId;
 }
 
+function getFaceUpMarketCardIds(state: HogwartsGameState): string[] {
+  const ids: string[] = [];
+  for (const instanceId of state.market.availableCards) {
+    if (!instanceId) continue;
+    const cardId = getCardInstance(state, instanceId)?.cardId;
+    if (cardId) ids.push(cardId);
+  }
+  return ids;
+}
+
+function drawMarketInstance(state: HogwartsGameState, faceUpCardIds: string[]): string {
+  const faceUp = new Set(faceUpCardIds);
+  const deferred: string[] = [];
+  while (state.market.deck.length > 0) {
+    const instanceId = state.market.deck.shift()!;
+    const cardId = getCardInstance(state, instanceId)?.cardId ?? '';
+    if (!faceUp.has(cardId)) {
+      state.market.deck = [...deferred, ...state.market.deck];
+      return instanceId;
+    }
+    deferred.push(instanceId);
+  }
+  state.market.deck = [...deferred, ...state.market.deck];
+  return '';
+}
+
 export function refillMarket(state: HogwartsGameState): void {
+  const faceUpCardIds = getFaceUpMarketCardIds(state);
   for (let i = 0; i < state.market.availableCards.length; i += 1) {
-    if (!state.market.availableCards[i] && state.market.deck.length > 0) {
-      state.market.availableCards[i] = state.market.deck.shift()!;
+    if (!state.market.availableCards[i]) {
+      const instanceId = drawMarketInstance(state, faceUpCardIds);
+      if (instanceId) {
+        state.market.availableCards[i] = instanceId;
+        const cardId = getCardInstance(state, instanceId)?.cardId;
+        if (cardId) faceUpCardIds.push(cardId);
+      }
     }
   }
-}
-
-export function serializeGameState(state: HogwartsGameState): HogwartsGameState {
-  return structuredClone(state);
-}
-
-export function deserializeGameState(data: HogwartsGameState): HogwartsGameState {
-  initializeRng(data.rngSeed, data);
-  return data;
 }

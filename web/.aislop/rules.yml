@@ -1,0 +1,10 @@
+# Layering rules — mirror web/eslint.config.js no-restricted-imports for engine/game.
+rules:
+  - type: forbid_import_from_path
+    from: "src/engine/**"
+    module: "src/ui/**"
+    message: "Engine must not import UI; keep rules in web/src/engine/."
+  - type: forbid_import_from_path
+    from: "src/game/**"
+    module: "src/ui/**"
+    message: "Game layer must not import UI; use engine + boardgame.io only."

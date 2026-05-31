@@ -86,7 +86,7 @@ function resolveProficiencyEffects(
   resolveEffects(effects, profContext, state);
 }
 
-export function fireProficiencies(
+function fireProficiencies(
   state: HogwartsGameState,
   trigger: string,
   context: EffectContext,
@@ -97,8 +97,8 @@ export function fireProficiencies(
     const usesPerTurn = proficiency.uses_per_turn ?? 0;
     if (usesPerTurn > 0 && player.proficiencyUsedThisTurn) continue;
     if (
-      proficiency.condition
-      && !evaluateProficiencyCondition(proficiency.condition, state, player, context)
+      proficiency.condition &&
+      !evaluateProficiencyCondition(proficiency.condition, state, player, context)
     ) {
       continue;
     }
@@ -110,10 +110,7 @@ export function fireProficiencies(
   }
 }
 
-export function fireCreatureKilledProficiencies(
-  state: HogwartsGameState,
-  playerId: string,
-): void {
+export function fireCreatureKilledProficiencies(state: HogwartsGameState, playerId: string): void {
   const player = state.players[playerId];
   if (!player) return;
   const proficiency = getProficiency(player.proficiencyId);
@@ -178,7 +175,10 @@ function payProficiencyCost(
   if (itemCost > 0 && !discardCardsByType(state, playerId, 'item', itemCost)) return false;
   const influenceCost = Number(cost.influence ?? 0);
   if (influenceCost > 0 && player.moneyTokens < influenceCost) return false;
-  if (influenceCost > 0) player.moneyTokens -= influenceCost;
+  if (influenceCost > 0) {
+    player.moneyTokens -= influenceCost;
+    player.moneyTokensSpentThisTurn += influenceCost;
+  }
   return true;
 }
 
@@ -196,11 +196,7 @@ export function useProficiency(state: HogwartsGameState, playerId: string): bool
   return true;
 }
 
-export function recordPlayerHeal(
-  state: HogwartsGameState,
-  playerId: string,
-  amount: number,
-): void {
+export function recordPlayerHeal(state: HogwartsGameState, playerId: string, amount: number): void {
   if (amount <= 0) return;
   const player = state.players[playerId];
   if (!player) return;
@@ -217,28 +213,33 @@ export function onItemPlayed(state: HogwartsGameState, playerId: string): void {
 }
 
 export function onSpellPurchased(state: HogwartsGameState, playerId: string): void {
-  fireProficiencies(state, 'on_spell_purchased', { sourcePlayerId: playerId, source: 'proficiency' });
+  fireProficiencies(state, 'on_spell_purchased', {
+    sourcePlayerId: playerId,
+    source: 'proficiency',
+  });
 }
 
 export function onCardTypesPlayed(state: HogwartsGameState, playerId: string): void {
-  fireProficiencies(state, 'on_card_types_played', { sourcePlayerId: playerId, source: 'proficiency' });
+  fireProficiencies(state, 'on_card_types_played', {
+    sourcePlayerId: playerId,
+    source: 'proficiency',
+  });
 }
 
 export function onAttackCreature(state: HogwartsGameState, playerId: string): void {
   const player = state.players[playerId];
   if (!player || player.attackedCreatureThisTurn) return;
   player.attackedCreatureThisTurn = true;
-  fireProficiencies(state, 'on_attack_creature', { sourcePlayerId: playerId, source: 'proficiency' });
+  fireProficiencies(state, 'on_attack_creature', {
+    sourcePlayerId: playerId,
+    source: 'proficiency',
+  });
 }
 
-export function onForcedDiscard(
-  state: HogwartsGameState,
-  playerId: string,
-  _count: number,
-): void {
-  fireProficiencies(state, 'on_forced_discard', { sourcePlayerId: playerId, source: 'proficiency' });
-}
-
-export function anyPlayerHasProficiency(state: HogwartsGameState, proficiencyId: string): boolean {
-  return Object.values(state.players).some((player) => player.proficiencyId === proficiencyId);
+export function onForcedDiscard(state: HogwartsGameState, playerId: string, count: number): void {
+  void count;
+  fireProficiencies(state, 'on_forced_discard', {
+    sourcePlayerId: playerId,
+    source: 'proficiency',
+  });
 }

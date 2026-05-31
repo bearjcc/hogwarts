@@ -3,15 +3,15 @@ import { getCardInstance } from '../engine/gameState';
 import type { HogwartsGameState } from '../engine/types';
 import { getHeroName } from './components/CardFrame';
 
+function totalAssignedAttack(G: HogwartsGameState): number {
+  return Object.values(G.attackAssignments).reduce((a, b) => a + b, 0);
+}
+
 export function unassignedAttack(G: HogwartsGameState, playerId: string): number {
   const player = G.players[playerId];
   if (!player) return 0;
-  const assigned = Object.values(G.attackAssignments).reduce((a, b) => a + b, 0);
+  const assigned = totalAssignedAttack(G);
   return Math.max(0, player.attackTokens - assigned);
-}
-
-export function totalAssignedAttack(G: HogwartsGameState): number {
-  return Object.values(G.attackAssignments).reduce((a, b) => a + b, 0);
 }
 
 export interface ActionGate {
@@ -63,11 +63,7 @@ export function canBuyAtIndex(
   return { allowed: true };
 }
 
-export function canAssignAttack(
-  G: HogwartsGameState,
-  playerId: string,
-  delta: number,
-): ActionGate {
+export function canAssignAttack(G: HogwartsGameState, playerId: string, delta: number): ActionGate {
   const gate = canHeroAct(G, playerId);
   if (!gate.allowed) return gate;
   if (delta > 0 && unassignedAttack(G, playerId) <= 0) {
@@ -103,9 +99,7 @@ export function getTurnGuidance(
   if (G.isGameOver) {
     return {
       headline: G.isVictory ? 'Victory' : 'Defeat',
-      detail: G.isVictory
-        ? 'All villains defeated.'
-        : 'The location fell to villain control.',
+      detail: G.isVictory ? 'All villains defeated.' : 'The location fell to villain control.',
       urgency: 'normal',
     };
   }

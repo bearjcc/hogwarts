@@ -2,7 +2,7 @@ import { getVillain } from './dataManager';
 import type { EffectData, HogwartsGameState } from './types';
 
 /** Ongoing effects that fire from game events, not during villain phase. */
-export const VILLAIN_TRIGGER_ONLY_ONGOING_TYPES = new Set([
+const VILLAIN_TRIGGER_ONLY_ONGOING_TYPES = new Set([
   'deal_damage_on_location_control_added',
   'deal_damage_on_discard',
   'heal_villains_on_location_removed',
@@ -11,27 +11,24 @@ export const VILLAIN_TRIGGER_ONLY_ONGOING_TYPES = new Set([
 ]);
 
 /** Ongoing passives checked elsewhere; no-op when resolved directly. */
-export const VILLAIN_PASSIVE_ONGOING_TYPES = new Set([
+const VILLAIN_PASSIVE_ONGOING_TYPES = new Set([
   'prevent_extra_draw',
   'prevent_all_healing',
   'prevent_location_removal',
 ]);
 
-export function isCreatureVillain(villainId: string): boolean {
+function isCreatureVillain(villainId: string): boolean {
   const type = getVillain(villainId)?.type;
   return type === 'villain-creature' || type === 'creature';
 }
 
-export function isVillainEffectBlocked(
-  state: HogwartsGameState,
-  villainId: string,
-): boolean {
+export function isVillainEffectBlocked(state: HogwartsGameState, villainId: string): boolean {
   if (state.blockVillainEffectsThisTurn) return true;
   if (state.blockCreatureEffectsThisTurn && isCreatureVillain(villainId)) return true;
   return false;
 }
 
-export function shouldResolveOngoingAtVillainPhase(effect: EffectData): boolean {
+function shouldResolveOngoingAtVillainPhase(effect: EffectData): boolean {
   if (VILLAIN_TRIGGER_ONLY_ONGOING_TYPES.has(effect.type)) return false;
   if (VILLAIN_PASSIVE_ONGOING_TYPES.has(effect.type)) return false;
   if (effect.type === 'multi_effect') {
@@ -41,10 +38,7 @@ export function shouldResolveOngoingAtVillainPhase(effect: EffectData): boolean 
   return true;
 }
 
-export function hasActiveVillainOngoing(
-  state: HogwartsGameState,
-  effectType: string,
-): boolean {
+export function hasActiveVillainOngoing(state: HogwartsGameState, effectType: string): boolean {
   return state.activeVillains.some((villain) => {
     if (!villain.isActive || isVillainEffectBlocked(state, villain.villainId)) return false;
     return effectTypeMatches(getVillain(villain.villainId)?.ongoing_effect, effectType);
@@ -81,7 +75,11 @@ export function resolveVillainOngoingAtPhase(
   effect: EffectData,
   state: HogwartsGameState,
   context: import('./types').EffectContext,
-  resolve: (effect: EffectData, context: import('./types').EffectContext, state: HogwartsGameState) => void,
+  resolve: (
+    effect: EffectData,
+    context: import('./types').EffectContext,
+    state: HogwartsGameState,
+  ) => void,
 ): void {
   if (!shouldResolveOngoingAtVillainPhase(effect)) return;
   if (effect.type === 'multi_effect') {
