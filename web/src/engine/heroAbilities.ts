@@ -18,7 +18,7 @@ export const HERO_SUPPORTED_TRIGGERS = new Set([
 ]);
 
 function materializeEffect(effect: EffectData, context: EffectContext): EffectData {
-  const params = { ...(effect.params ?? {}) };
+  const params = { ...effect.params };
   if (params.amount === '{control_removed}') {
     params.amount = context.controlRemoved ?? 0;
   }
@@ -48,8 +48,14 @@ export function fireHeroAbilities(
   context: EffectContext,
 ): void {
   for (const [playerId, player] of Object.entries(state.players)) {
-    const ability = getHero(player.characterId)?.ability;
+    const heroDef = getHero(player.characterId);
+    const ability = heroDef?.ability;
     if (!ability || ability.trigger !== trigger) continue;
+    // Skip abilities that are not yet available for the current game number.
+    // Hero abilities are introduced starting from Game 2.
+    if (ability.available_from_game != null && state.gameNumber < ability.available_from_game) {
+      continue;
+    }
     const usesPerTurn = ability.uses_per_turn ?? 0;
     if (usesPerTurn > 0 && player.abilityUsedThisTurn) continue;
     if (ability.condition && !evaluateAbilityCondition(ability.condition, state, player)) {
@@ -76,11 +82,7 @@ export function recordDamageDealt(state: HogwartsGameState, amount: number): voi
   });
 }
 
-export function onHeroHeal(
-  state: HogwartsGameState,
-  healedPlayerId: string,
-  amount: number,
-): void {
+export function onHeroHeal(state: HogwartsGameState, healedPlayerId: string, amount: number): void {
   if (amount <= 0 || state.healOccurredThisTurn) return;
   state.healOccurredThisTurn = true;
   fireHeroAbilities(state, 'on_heal_first_per_turn', {
@@ -110,10 +112,7 @@ export function onHeroSpellPlayed(state: HogwartsGameState, playerId: string): v
   });
 }
 
-export function onLocationControlRemoved(
-  state: HogwartsGameState,
-  removed: number,
-): void {
+export function onLocationControlRemoved(state: HogwartsGameState, removed: number): void {
   if (removed <= 0) return;
   fireHeroAbilities(state, 'on_location_control_removed', {
     sourcePlayerId: state.currentPlayerId,

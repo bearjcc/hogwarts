@@ -1,5 +1,9 @@
+import type { CSSProperties } from 'react';
 import type { HogwartsGameState } from '../../engine/types';
 import { CardFrame, getDarkArtImage, getLocationImage } from '../components/CardFrame';
+import { getLocation } from '../../engine/dataManager';
+import { GhostSlot } from '../components/GhostSlot';
+import { LocationControlOverlay } from '../components/LocationControlOverlay';
 import type { InspectorKind } from '../hooks/useCardInspector';
 import { VillainStack } from './VillainStack';
 
@@ -30,64 +34,80 @@ export function ThreatZone({
   const visibleDarkArts = G.darkArtsPlayedThisTurn.slice(start);
   const overflow = Math.max(0, G.darkArtsPlayedThisTurn.length - maxVisible);
 
+  const locationName = location
+    ? (getLocation(location.locationId)?.name ?? location.locationId)
+    : '';
+  const control = location?.currentControl ?? 0;
+  const maxControl = location?.maxControl ?? 0;
+
   return (
-    <aside className="threat-stack">
-      <span className="corner-label">Threat</span>
-      <div className="threat-escalation">
-        {location && (
-          <div className="location-cell">
-            <CardFrame
-              kind="location"
-              image={getLocationImage(location.locationId)}
-              alt={location.locationId}
-              onDoubleClick={() =>
-                onInspect(
-                  getLocationImage(location.locationId),
-                  location.locationId,
-                  'location',
-                )
+    <aside className="threat-stack" aria-label="Threat board">
+      <div className="threat-board">
+        <div className="threat-escalation-column">
+          {location && (
+            <div
+              className="location-slot"
+              aria-label={`${locationName}, control ${control} of ${maxControl}`}
+            >
+              <CardFrame
+                kind="location"
+                image={getLocationImage(location.locationId)}
+                alt={locationName}
+                onDoubleClick={() =>
+                  onInspect(getLocationImage(location.locationId), locationName, 'location')
+                }
+              >
+                <LocationControlOverlay location={location} />
+              </CardFrame>
+            </div>
+          )}
+          <div className="dark-arts-column">
+            <div
+              className="dark-arts-stack"
+              aria-label="Dark Arts events this turn"
+              style={
+                {
+                  '--da-stack-count': Math.max(visibleDarkArts.length, 1),
+                } as CSSProperties
               }
             >
-              <div className="control-overlay" aria-hidden="true">
-                {Array.from({ length: location.maxControl }).map((_, i) => (
-                  <span
-                    key={i}
-                    className={`token${i < location.currentControl ? ' filled' : ''}${i === location.maxControl - 1 && location.currentControl >= location.maxControl - 1 ? ' urgent' : ''}`}
+              {visibleDarkArts.length === 0 && <GhostSlot kind="dark-arts" />}
+              {visibleDarkArts.map((id, i) => (
+                <div
+                  key={`da-${start + i}`}
+                  className="dark-arts-stack__item"
+                  style={{ '--da-index': i, zIndex: i + 1 } as CSSProperties}
+                >
+                  <CardFrame
+                    kind="dark-arts"
+                    image={getDarkArtImage(id)}
+                    alt={id}
+                    onDoubleClick={() => onInspect(getDarkArtImage(id), id, 'dark-arts')}
                   />
-                ))}
-              </div>
-            </CardFrame>
-          </div>
-        )}
-        <div className="dark-arts-cell">
-          <div className="dark-arts-strip">
-            {visibleDarkArts.map((id, i) => (
-              <CardFrame
-                key={`da-${start + i}`}
-                kind="dark-arts"
-                image={getDarkArtImage(id)}
-                alt={id}
-                onDoubleClick={() => onInspect(getDarkArtImage(id), id, 'dark-arts')}
-              />
-            ))}
-            {overflow > 0 && (
-              <span className="dark-arts-overflow" aria-label={`${overflow} more dark arts cards`}>
-                +{overflow}
-              </span>
-            )}
+                </div>
+              ))}
+              {overflow > 0 && (
+                <span
+                  className="dark-arts-overflow"
+                  aria-label={`${overflow} more dark arts cards`}
+                >
+                  +{overflow}
+                </span>
+              )}
+            </div>
           </div>
         </div>
+        <VillainStack
+          G={G}
+          playerId={playerId}
+          isMyTurn={isMyTurn}
+          onFocus={onFocusVillain}
+          onAssign={onAssign}
+          onAttack={onAttack}
+          onInspect={onInspect}
+          gateAction={gateAction}
+        />
       </div>
-      <VillainStack
-        G={G}
-        playerId={playerId}
-        isMyTurn={isMyTurn}
-        onFocus={onFocusVillain}
-        onAssign={onAssign}
-        onAttack={onAttack}
-        onInspect={onInspect}
-        gateAction={gateAction}
-      />
     </aside>
   );
 }

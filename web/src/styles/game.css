@@ -1,12 +1,14 @@
 @import url('./game-board.css');
 
+@import './tabletop-tokens.css';
+
 :root {
-  --bg: #08050e;
+  --bg: var(--felt);
   --text: #f0ead8;
-  --gold: #c9a227;
+  --gold: var(--gold-bright);
   --muted: #7a7268;
-  --font: "Cinzel", "Segoe UI", system-ui, serif;
-  --font-ui: "Segoe UI", system-ui, sans-serif;
+  --font: var(--chrome-display);
+  --font-ui: var(--chrome-ui);
 }
 
 * {
@@ -17,7 +19,9 @@
 
 body {
   font-family: var(--font-ui);
-  background: var(--bg) radial-gradient(ellipse 90% 70% at 30% 55%, #1a0c18 0%, var(--bg) 60%);
+  background:
+    radial-gradient(ellipse 120% 70% at 50% 32%, rgba(60, 28, 38, 0.2), transparent 58%),
+    radial-gradient(ellipse 90% 60% at 50% 100%, rgba(32, 74, 56, 0.12), transparent 62%), var(--bg);
   color: var(--text);
   height: 100vh;
   overflow: hidden;
@@ -92,6 +96,64 @@ body {
   gap: 4px;
   font-size: 12px;
   color: var(--muted, #7a7268);
+}
+
+.expansion-fieldset {
+  border: 1px solid rgba(201, 162, 39, 0.2);
+  border-radius: 4px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.expansion-fieldset legend {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--gold);
+  font-weight: 700;
+  padding: 0 6px;
+}
+
+.expansion-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.expansion-check input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--gold);
+  cursor: pointer;
+}
+
+.expansion-locked {
+  opacity: 0.7;
+  cursor: default;
+}
+
+.expansion-label {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.expansion-name {
+  font-weight: 600;
+}
+
+.expansion-range {
+  font-size: 11px;
+  color: var(--muted, #7a7268);
+}
+
+.game-info {
+  margin-top: 2px;
 }
 
 .primary-btn {
@@ -258,9 +320,15 @@ body {
   color: var(--text);
 }
 
-.event-log__item--threat { color: #e8a040; }
-.event-log__item--combat { color: var(--atk-hot); }
-.event-log__item--buy { color: var(--gal); }
+.event-log__item--threat {
+  color: #e8a040;
+}
+.event-log__item--combat {
+  color: var(--atk-hot);
+}
+.event-log__item--buy {
+  color: var(--gal);
+}
 .event-log__turn {
   display: inline-block;
   min-width: 24px;
@@ -307,8 +375,14 @@ body {
 }
 
 @keyframes toast-in {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .game-over {
@@ -340,11 +414,30 @@ body {
   margin-bottom: 12px;
 }
 
+.game-over-title--victory {
+  color: #dff5e4 !important;
+  text-shadow: 0 0 20px rgba(58, 90, 40, 0.6);
+}
+
+.game-over-title--defeat {
+  color: #e85858 !important;
+  text-shadow: 0 0 20px rgba(232, 88, 88, 0.4);
+}
+
 .game-over-detail {
   font-size: 14px;
   color: var(--muted, #7a7268);
   line-height: 1.5;
   margin-bottom: 20px;
+}
+
+.game-over-stats {
+  display: flex;
+  justify-content: center;
+  gap: 20px;
+  font-size: 12px;
+  color: var(--muted, #7a7268);
+  margin-bottom: 16px;
 }
 
 .game-over-actions {

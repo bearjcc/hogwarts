@@ -16,7 +16,7 @@ test('local game loads board with guidance and hand cards', async ({ page }) => 
   await page.getByRole('button', { name: /New local game/i }).click();
   await expect(page.locator('.hand-row .card-tile').first()).toBeVisible({ timeout: 30_000 });
   await expect(page.locator('.phase-badge')).toContainText(/HERO ACTION/i);
-  await expect(page.locator('.turn-guidance')).toBeVisible();
+  await expect(page.locator('.turn-guidance')).toHaveCount(0);
 });
 
 test('help modal opens from header', async ({ page }) => {

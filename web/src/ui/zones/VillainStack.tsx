@@ -1,6 +1,7 @@
 import type { HogwartsGameState, VillainState } from '../../engine/types';
 import { canHeroAct } from '../gameSelectors';
 import { CardFrame, getVillainImage } from '../components/CardFrame';
+import { GhostSlot } from '../components/GhostSlot';
 import type { InspectorKind } from '../hooks/useCardInspector';
 
 function villainHpAria(v: VillainState, assigned: number): string {
@@ -21,6 +22,8 @@ interface VillainStackProps {
   gateAction: (allowed: boolean, reason?: string) => boolean;
 }
 
+const VILLAIN_SLOTS = 4;
+
 export function VillainStack({
   G,
   playerId,
@@ -34,8 +37,12 @@ export function VillainStack({
   return (
     <div className="villains-section">
       <div className="villain-row">
-        {G.activeVillains.map((v, i) => {
-          if (!v.isActive && v.currentHp <= 0) return null;
+        {Array.from({ length: VILLAIN_SLOTS }, (_, i) => {
+          const v = G.activeVillains[i];
+          if (!v || (!v.isActive && v.currentHp <= 0)) {
+            return <GhostSlot key={`vghost-${i}`} kind="villain" className="villain-ghost" />;
+          }
+
           const assigned = G.attackAssignments[String(i)] ?? 0;
           const pendingHp = assigned > 0 ? Math.max(0, v.currentHp - assigned) : null;
           const focused = G.focusedVillainIndex === i;

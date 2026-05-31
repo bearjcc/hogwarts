@@ -1,5 +1,5 @@
 import type { BoardProps } from 'boardgame.io/react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { HogwartsGameState } from '../engine/types';
 import {
   canAssignAttack,
@@ -15,8 +15,9 @@ import { EventLogDrawer } from './components/EventLogDrawer';
 import { GameOverScreen } from './components/GameOverScreen';
 import { ToastStack, useToasts } from './components/ToastStack';
 import { TurnGuidanceStrip } from './components/TurnGuidanceStrip';
-import { CardFrame, getHeroName } from './components/CardFrame';
+import { CardFrame } from './components/CardFrame';
 import { useCardInspector } from './hooks/useCardInspector';
+import { AllyPeekPanel } from './components/AllyPeekPanel';
 import { BoardHeader } from './zones/BoardHeader';
 import { MarketZone } from './zones/MarketZone';
 import { PlayerArea } from './zones/PlayerArea';
@@ -26,24 +27,50 @@ type GameBoardProps = BoardProps<HogwartsGameState> & {
   playerID: string;
   onMenu?: () => void;
   onRestart?: () => void;
+  onNextGame?: () => void;
 };
 
-export function GameBoard({ G, ctx, moves, playerID, onMenu, onRestart }: GameBoardProps) {
+export function GameBoard({
+  G,
+  ctx,
+  moves,
+  playerID,
+  onMenu,
+  onRestart,
+  onNextGame,
+}: GameBoardProps) {
   const [selectedHand, setSelectedHand] = useState<string | null>(null);
   const [showHelp, setShowHelp] = useState(false);
   const [showLog, setShowLog] = useState(false);
   const [uiMode, setUiMode] = useState<'fight' | 'buy' | 'hand'>('fight');
+  const [peekedPlayerId, setPeekedPlayerId] = useState<string | null>(null);
   const { inspector, inspect, close: closeInspector } = useCardInspector();
   const { toasts, push: pushToast } = useToasts();
+  const choiceModalRef = useRef<HTMLDivElement>(null);
 
   const player = G.players[playerID];
   const isMyTurn = ctx.currentPlayer === playerID;
-  const guidance = useMemo(
-    () => getTurnGuidance(G, playerID, isMyTurn),
-    [G, playerID, isMyTurn],
-  );
+  const guidance = useMemo(() => getTurnGuidance(G, playerID, isMyTurn), [G, playerID, isMyTurn]);
   const logEntries = useEventHistory(G, playerID, pushToast);
-  const unassigned = unassignedAttack(G, playerID);
+  const unassigned = unassignedAttack(G, G.currentPlayerId);
+  const peekedPlayer = peekedPlayerId ? G.players[peekedPlayerId] : null;
+
+  // Auto-reveal dark arts cards one at a time so the UI can render between reveals.
+  useEffect(() => {
+    if (G.darkArtsRemainingToReveal > 0) {
+      const timer = setTimeout(() => {
+        moves.revealDarkArts?.();
+      }, 300);
+      return () => clearTimeout(timer);
+    }
+    return undefined;
+  }, [G.darkArtsRemainingToReveal, G.turnNumber, moves]);
+
+  const closePeek = useCallback(() => setPeekedPlayerId(null), []);
+
+  const handleAllyClick = useCallback((id: string) => {
+    setPeekedPlayerId((current) => (current === id ? null : id));
+  }, []);
 
   const gateAction = useCallback(
     (allowed: boolean, reason?: string) => {
@@ -98,8 +125,10 @@ export function GameBoard({ G, ctx, moves, playerID, onMenu, onRestart }: GameBo
         closeInspector();
         setShowHelp(false);
         setShowLog(false);
+        closePeek();
         return;
       }
+      if (peekedPlayerId) return;
       if (e.key === '?' || (e.shiftKey && e.key === '/')) {
         setShowHelp((v) => !v);
         return;
@@ -143,7 +172,50 @@ export function GameBoard({ G, ctx, moves, playerID, onMenu, onRestart }: GameBo
     tryPlaySelected,
     tryAssign,
     closeInspector,
+    closePeek,
+    peekedPlayerId,
   ]);
+
+  // Focus trap for choice modal
+  useEffect(() => {
+    const isOpen = G.pendingChoice && isMyTurn;
+    if (!isOpen) return;
+
+    const modal = choiceModalRef.current;
+    if (!modal) return;
+
+    const focusableSelector =
+      'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
+
+    // Move focus to first focusable element on open
+    const firstFocusable = modal.querySelector<HTMLElement>(focusableSelector);
+    firstFocusable?.focus();
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab') return;
+
+      const focusable = modal.querySelectorAll<HTMLElement>(focusableSelector);
+      if (focusable.length === 0) return;
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+
+      if (e.shiftKey) {
+        if (document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else {
+        if (document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+
+    modal.addEventListener('keydown', onKeyDown);
+    return () => modal.removeEventListener('keydown', onKeyDown);
+  }, [G.pendingChoice, isMyTurn]);
 
   if (!player) {
     return <p className="loading">Waiting for player state...</p>;
@@ -156,28 +228,25 @@ export function GameBoard({ G, ctx, moves, playerID, onMenu, onRestart }: GameBo
     <div className="shell">
       <BoardHeader
         G={G}
-        playerId={playerID}
-        unassigned={unassigned}
+        numPlayers={ctx.numPlayers}
         showLog={showLog}
+        peekedPlayerId={peekedPlayerId}
         onMenu={onMenu}
         onHelp={() => setShowHelp(true)}
         onToggleLog={() => setShowLog((v) => !v)}
+        onAllyClick={handleAllyClick}
       />
 
-      <TurnGuidanceStrip guidance={guidance} />
-
-      {ctx.numPlayers > 1 && (
-        <div className="coop-strip" aria-label="Party status">
-          {Object.entries(G.players).map(([id, p]) => (
-            <span
-              key={id}
-              className={`coop-chip${id === G.currentPlayerId ? ' active' : ''}${p.isStunned ? ' stunned' : ''}`}
-            >
-              {getHeroName(p.characterId)} {p.health} HP
-            </span>
-          ))}
-        </div>
+      {peekedPlayer && (
+        <AllyPeekPanel
+          G={G}
+          player={peekedPlayer}
+          open={peekedPlayerId != null}
+          onClose={closePeek}
+        />
       )}
+
+      {guidance.urgency === 'blocked' && <TurnGuidanceStrip guidance={guidance} />}
 
       <main className={`game-root mode-${uiMode}`}>
         <section className="board-band" onClick={() => setUiMode('fight')}>
@@ -223,8 +292,8 @@ export function GameBoard({ G, ctx, moves, playerID, onMenu, onRestart }: GameBo
       </main>
 
       {G.pendingChoice && isMyTurn && (
-        <div className="choice-modal">
-          <div className="choice-panel">
+        <div className="choice-modal" ref={choiceModalRef}>
+          <div className="choice-panel" role="dialog" aria-modal="true" aria-label="Choose one">
             <h2>Choose one</h2>
             <p className="choice-hint">Resolve this before playing more cards.</p>
             {G.pendingChoice.options.map((opt, i) => (
@@ -256,7 +325,8 @@ export function GameBoard({ G, ctx, moves, playerID, onMenu, onRestart }: GameBo
             </dl>
             <p className="help-villain-note">
               Click a hand card to select, then Enter or P to play. Double-click any card to
-              inspect. Focus a villain, then use +/− to assign attacks.
+              inspect. Click draw pile or discard to browse cards. Focus a villain, then use +/− to
+              assign attacks.
             </p>
           </div>
         </div>
@@ -276,8 +346,10 @@ export function GameBoard({ G, ctx, moves, playerID, onMenu, onRestart }: GameBo
         <GameOverScreen
           victory={G.isVictory}
           gameNumber={G.gameNumber}
+          numPlayers={ctx.numPlayers}
           onMenu={() => onMenu?.()}
           onRestart={() => onRestart?.()}
+          onNextGame={() => onNextGame?.()}
         />
       )}
 

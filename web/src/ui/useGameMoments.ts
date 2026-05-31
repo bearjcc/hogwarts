@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { HogwartsGameState } from '../engine/types';
-import type { LogEntry } from './gameSelectors';
-import { buildTurnLog } from './gameSelectors';
+import { buildTurnLog, type LogEntry } from './gameSelectors';
 
 export function useEventHistory(
   G: HogwartsGameState,

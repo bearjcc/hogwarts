@@ -1,8 +1,5 @@
 import { createInitialGameState } from '../../src/engine/types';
-import {
-  createCardInstance,
-  initializeRng,
-} from '../../src/engine/gameState';
+import { createCardInstance, initializeRng } from '../../src/engine/gameState';
 import { resolveEffects } from '../../src/engine/effectResolver';
 import { getCard, getDarkArt, getVillain } from '../../src/engine/dataManager';
 import { playCard, startTurn } from '../../src/engine/turnLogic';
@@ -21,6 +18,7 @@ export function buildTestState(seed = 7, playerIds: string[] = ['harry']): Hogwa
       maxHealth: 10,
       attackTokens: 0,
       moneyTokens: 0,
+      moneyTokensSpentThisTurn: 0,
       deck: [],
       hand: [],
       discard: [],
@@ -37,6 +35,14 @@ export function buildTestState(seed = 7, playerIds: string[] = ['harry']): Hogwa
       healAmountThisTurn: 0,
       attackedCreatureThisTurn: false,
       destroyedHorcruxIds: [],
+      patronusId: '',
+      patronusUsedThisTurn: false,
+      patronusCharges: 0,
+      patronusShield: false,
+      charmUsedThisTurn: false,
+      gatheredIngredients: [],
+      darkArtsPotionId: null,
+      villainsAttackedThisTurn: {},
     };
   }
   state.currentPlayerId = playerIds[0]!;
@@ -49,18 +55,17 @@ export function buildTestState(seed = 7, playerIds: string[] = ['harry']): Hogwa
     darkArtsToReveal: 1,
   };
   state.market.availableCards = ['', '', '', '', '', ''];
+  state.marketSpaces = 6;
   state.damageDealtThisTurn = 0;
   state.healOccurredThisTurn = false;
   state.horcruxState = null;
   state.horcruxHealingBlockedThisTurn = false;
+  state.encounterState = null;
+  state.diceRolledThisTurn = 0;
   return state;
 }
 
-export function setHero(
-  state: HogwartsGameState,
-  playerId: string,
-  heroId: string,
-): void {
+export function setHero(state: HogwartsGameState, playerId: string, heroId: string): void {
   const player = state.players[playerId];
   if (!player) return;
   player.characterId = heroId;
@@ -81,11 +86,7 @@ export function initHorcruxes(state: HogwartsGameState): void {
   initializeHorcruxes(state);
 }
 
-export function addCardToHand(
-  state: HogwartsGameState,
-  playerId: string,
-  cardId: string,
-): string {
+export function addCardToHand(state: HogwartsGameState, playerId: string, cardId: string): string {
   const instance = createCardInstance(state, cardId);
   instance.ownerPlayer = playerId;
   instance.zone = 'hand';
@@ -192,11 +193,7 @@ export function addMarketCard(
   return instance.instanceId;
 }
 
-export function addActiveVillain(
-  state: HogwartsGameState,
-  villainId: string,
-  hp?: number,
-): void {
+export function addActiveVillain(state: HogwartsGameState, villainId: string, hp?: number): void {
   const data = getVillain(villainId);
   const maxHp = hp ?? data?.hp ?? 5;
   state.activeVillains.push({

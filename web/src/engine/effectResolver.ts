@@ -13,11 +13,15 @@ import {
   stunPlayer,
 } from './gameState';
 import { getCard, getDarkArt, getHouseDice, getHouseDiceIds, getVillain } from './dataManager';
+import { rollCreatureDie } from './creatureDie';
+import { onEncounterControlAdded, onEncounterControlRemoved } from './encounters';
+import { findActiveVillainOngoingByType, hasActiveVillainOngoing } from './villainEffects';
 import {
-  findActiveVillainOngoingByType,
-  hasActiveVillainOngoing,
-} from './villainEffects';
-import { onHeroCardDrawn, onHeroHeal, onLocationControlRemoved, recordDamageDealt } from './heroAbilities';
+  onHeroCardDrawn,
+  onHeroHeal,
+  onLocationControlRemoved,
+  recordDamageDealt,
+} from './heroAbilities';
 import { onForcedDiscard, recordPlayerHeal } from './proficiencies';
 import {
   assignHouseDiceSymbolToHorcrux,
@@ -68,17 +72,26 @@ export function fireOnDiscardEffect(
   state: HogwartsGameState,
   cardInstanceId: string,
   playerId: string,
+  isCleanup = false,
 ): void {
   const ci = getCardInstance(state, cardInstanceId);
   if (!ci) return;
-  const onDiscard = getCard(ci.cardId)?.on_discard_effect;
+  const cardDef = getCard(ci.cardId);
+  const onDiscard = cardDef?.on_discard_effect;
   if (!onDiscard) return;
-  resolveEffect(onDiscard, {
-    sourcePlayerId: playerId,
-    sourceCardInstanceId: cardInstanceId,
-    source: 'on_discard',
-    autoResolve: true,
-  }, state);
+  // Bug 2 fix: Skip detention damage effects during cleanup discard
+  if (isCleanup && cardDef?.keywords?.includes('detention')) return;
+  resolveEffect(
+    onDiscard,
+    {
+      sourcePlayerId: playerId,
+      sourceCardInstanceId: cardInstanceId,
+      source: 'on_discard',
+      autoResolve: true,
+      isCleanup,
+    },
+    state,
+  );
 }
 
 export function fireVillainTrigger(
@@ -112,11 +125,7 @@ function resolveVillainTriggerEffect(
       );
       break;
     case 'deal_damage_on_discard':
-      resolveEffect(
-        { type: 'deal_damage', params: { ...params, target: 'self' } },
-        context,
-        state,
-      );
+      resolveEffect({ type: 'deal_damage', params: { ...params, target: 'self' } }, context, state);
       break;
     case 'heal_villains_on_location_removed':
       resolveEffect({ type: 'heal_villains', params }, context, state);
@@ -194,7 +203,9 @@ function getTargetPlayerIds(
     case 'choose_other_player': {
       const source = context.sourcePlayerId ?? state.currentPlayerId;
       if (targetSpec === 'choose_other_player') {
-        return Object.keys(state.players).filter((id) => id !== source).slice(0, 1);
+        return Object.keys(state.players)
+          .filter((id) => id !== source)
+          .slice(0, 1);
       }
       return [source];
     }
@@ -211,7 +222,11 @@ function getTargetPlayerIds(
   }
 }
 
-function calculateDamage(player: PlayerState, baseDamage: number, state: HogwartsGameState): number {
+function calculateDamage(
+  player: PlayerState,
+  baseDamage: number,
+  state: HogwartsGameState,
+): number {
   let damage = baseDamage;
   for (const instanceId of player.hand) {
     const ci = getCardInstance(state, instanceId);
@@ -358,7 +373,7 @@ function countDetentionInHand(player: PlayerState, state: HogwartsGameState): nu
 function countActiveCreatures(state: HogwartsGameState): number {
   return state.activeVillains.filter((v) => {
     if (!v.isActive) return false;
-    return getVillain(v.villainId)?.type === 'villain-creature';
+    return getVillain(v.villainId)?.type === 'creature';
   }).length;
 }
 
@@ -410,16 +425,39 @@ function resolveForEachPlayer(
   }
 }
 
-function resolveExtraDarkArts(state: HogwartsGameState, count: number, context: EffectContext): void {
+const MAX_DARK_ARTS_CHAIN_DEPTH = 20;
+let darkArtsChainDepth = 0;
+
+function resolveExtraDarkArts(
+  state: HogwartsGameState,
+  count: number,
+  context: EffectContext,
+): void {
   for (let i = 0; i < count; i += 1) {
+    if (darkArtsChainDepth >= MAX_DARK_ARTS_CHAIN_DEPTH) {
+      console.warn(
+        `resolveExtraDarkArts: chain depth limit (${MAX_DARK_ARTS_CHAIN_DEPTH}) reached, stopping to prevent infinite loop`,
+      );
+      break;
+    }
     const eventId = drawDarkArtsEvent(state);
     if (!eventId) break;
     const darkArt = getDarkArt(eventId);
-    resolveEffects(darkArt?.effects ?? [], { ...context, source: 'dark_arts', autoResolve: true }, state);
+    darkArtsChainDepth += 1;
+    resolveEffects(
+      darkArt?.effects ?? [],
+      { ...context, source: 'dark_arts', autoResolve: true },
+      state,
+    );
+    darkArtsChainDepth -= 1;
   }
 }
 
-function rollHouseDiceEffect(house: string | undefined, context: EffectContext, state: HogwartsGameState): void {
+function rollHouseDiceEffect(
+  house: string | undefined,
+  context: EffectContext,
+  state: HogwartsGameState,
+): void {
   const diceId = house && getHouseDice(house) ? house : getHouseDiceIds()[0];
   if (!diceId) return;
   const dice = getHouseDice(diceId);
@@ -476,11 +514,7 @@ function searchDeck(
   }
 }
 
-function gainCardToHand(
-  state: HogwartsGameState,
-  cardId: string,
-  playerId: string,
-): void {
+function gainCardToHand(state: HogwartsGameState, cardId: string, playerId: string): void {
   const player = getPlayer(state, playerId);
   if (!player || !getCard(cardId)) return;
   const instanceId = `generated_${cardId}_${state.nextInstanceCounter}`;
@@ -502,7 +536,7 @@ function revealAndPenalty(
 ): void {
   const targetSpec = String(params.target ?? 'all_players');
   const penalty = params.penalty as EffectData | undefined;
-  const revealed = { ...(context.revealedCards ?? {}) };
+  const revealed = { ...context.revealedCards };
   for (const playerId of getTargetPlayerIds(targetSpec, state, context)) {
     const player = getPlayer(state, playerId);
     if (!player || player.deck.length === 0) continue;
@@ -512,7 +546,11 @@ function revealAndPenalty(
     if (!match(ci.cardId)) continue;
     revealed[playerId] = topId;
     if (penalty) {
-      resolveEffect(penalty, { ...context, sourcePlayerId: playerId, revealedCards: revealed }, state);
+      resolveEffect(
+        penalty,
+        { ...context, sourcePlayerId: playerId, revealedCards: revealed },
+        state,
+      );
     }
   }
   context.revealedCards = revealed;
@@ -561,7 +599,8 @@ export function resolveEffect(
       break;
     }
     case 'heal': {
-      if (isHorcruxHealingBlocked(state) || hasActiveVillainOngoing(state, 'prevent_all_healing')) break;
+      if (isHorcruxHealingBlocked(state) || hasActiveVillainOngoing(state, 'prevent_all_healing'))
+        break;
       const amount = Number(params.amount ?? 0);
       const targets = getTargetPlayerIds(String(params.target ?? 'self'), state, context);
       for (const id of targets) {
@@ -625,6 +664,11 @@ export function resolveEffect(
           options,
           context,
         };
+      } else {
+        console.warn(
+          'choose_one: a pending choice already exists; the new choice is dropped to prevent overwrite.',
+          { existingChoiceId: state.pendingChoice.choiceId },
+        );
       }
       break;
     }
@@ -632,7 +676,11 @@ export function resolveEffect(
       const options = (params.options as { label: string; effect: EffectData }[]) ?? [];
       if (options.length === 0) return;
       resolveForEachPlayer(state, context, (playerId) => {
-        resolveEffect(options[0]!.effect, { ...context, sourcePlayerId: playerId, autoResolve: true }, state);
+        resolveEffect(
+          options[0]!.effect,
+          { ...context, sourcePlayerId: playerId, autoResolve: true },
+          state,
+        );
       });
       break;
     }
@@ -646,9 +694,7 @@ export function resolveEffect(
     }
     case 'conditional': {
       const condition = effect.condition ?? {};
-      const branch = evaluateCondition(condition, state, context)
-        ? effect.then
-        : effect.else;
+      const branch = evaluateCondition(condition, state, context) ? effect.then : effect.else;
       if (branch) resolveEffect(branch, context, state);
       break;
     }
@@ -725,7 +771,8 @@ export function resolveEffect(
       break;
     case 'roll_outcome_table': {
       const roll = rngNextInt(8);
-      const outcomes = (params.outcomes as { min: number; max: number; effect: EffectData }[]) ?? [];
+      const outcomes =
+        (params.outcomes as { min: number; max: number; effect: EffectData }[]) ?? [];
       const match = outcomes.find((o) => roll >= o.min && roll <= o.max);
       if (match) resolveEffect(match.effect, context, state);
       break;
@@ -949,7 +996,11 @@ export function resolveEffect(
       const options = (params.options as { label: string; effect: EffectData }[]) ?? [];
       if (options.length === 0) break;
       for (const playerId of Object.keys(state.players)) {
-        resolveEffect(options[0]!.effect, { ...context, sourcePlayerId: playerId, autoResolve: true }, state);
+        resolveEffect(
+          options[0]!.effect,
+          { ...context, sourcePlayerId: playerId, autoResolve: true },
+          state,
+        );
       }
       break;
     }
@@ -969,6 +1020,35 @@ export function resolveEffect(
       }
       break;
     case 'none':
+      break;
+    case 'roll_creature_die':
+      rollCreatureDie(state, context);
+      break;
+    case 'gain_patronus_charge': {
+      const amount = Number(params.amount ?? 1);
+      const targets = getTargetPlayerIds(String(params.target ?? 'self'), state, context);
+      for (const id of targets) {
+        const p = getPlayer(state, id);
+        if (p) p.patronusCharges += amount;
+      }
+      break;
+    }
+    case 'patronus_protect': {
+      // Bug 3 fix: Implement patronus protect - shield a hero from the next stun
+      const targetSpec = String(params.target ?? 'other_players');
+      const targets = getTargetPlayerIds(targetSpec, state, context);
+      for (const id of targets) {
+        const p = getPlayer(state, id);
+        if (p) p.patronusShield = true;
+      }
+      break;
+    }
+    case 'encounter_limit_hand_draw':
+    case 'encounter_on_control_added':
+    case 'encounter_on_creature_defeated':
+    case 'encounter_on_villain_defeated':
+    case 'encounter_on_card_played':
+    case 'encounter_on_dice_rolled':
       break;
     case 'prevent_extra_draw':
     case 'prevent_all_healing':
@@ -999,6 +1079,7 @@ registerLocationControlHooks({
       sourcePlayerId: state.currentPlayerId,
       source: 'villain',
     });
+    onEncounterControlAdded(state);
   },
   onRemoved: (state, removed) => {
     fireVillainTrigger(state, 'heal_villains_on_location_removed', {
@@ -1007,6 +1088,7 @@ registerLocationControlHooks({
     });
     onLocationControlRemoved(state, removed);
     onHorcruxLocationControlRemoved(state);
+    onEncounterControlRemoved(state, removed);
   },
 });
 

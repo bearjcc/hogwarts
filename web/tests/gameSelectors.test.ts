@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createInitialGameState } from '../src/engine/types';
-import { setupGame, startTurn } from '../src/engine/turnLogic';
+import { completeDarkArtsPhase, setupGame, startTurn } from '../src/engine/turnLogic';
 import {
   canBuyAtIndex,
   canHeroAct,
@@ -15,6 +15,7 @@ function heroActionState() {
   const G = createInitialGameState();
   setupGame(G, 1, [PID], 42);
   startTurn(G);
+  completeDarkArtsPhase(G);
   return G;
 }
 

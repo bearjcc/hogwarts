@@ -27,14 +27,24 @@ export function useToasts(durationMs = 3200) {
 }
 
 export function ToastStack({ toasts }: { toasts: Toast[] }) {
-  if (toasts.length === 0) return null;
+  const latestMessage = toasts.length > 0 ? toasts[toasts.length - 1].message : '';
   return (
-    <div className="toast-stack">
-      {toasts.map((t) => (
-        <div key={t.id} className={`toast toast--${t.kind ?? 'info'}`} role="status">
-          {t.message}
+    <>
+      {/* Visually-hidden live region for screen readers. Always in DOM so
+          aria-live picks up changes. aria-atomic ensures the entire content
+          is announced on each change. */}
+      <div aria-live="polite" aria-atomic="true" className="sr-only">
+        {latestMessage}
+      </div>
+      {toasts.length > 0 && (
+        <div className="toast-stack">
+          {toasts.map((t) => (
+            <div key={t.id} className={`toast toast--${t.kind ?? 'info'}`} role="status">
+              {t.message}
+            </div>
+          ))}
         </div>
-      ))}
-    </div>
+      )}
+    </>
   );
 }

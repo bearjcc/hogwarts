@@ -3,12 +3,15 @@ import { createInitialGameState } from '../src/engine/types';
 import {
   addLocationControl,
   createCardInstance,
+  getCardInstance,
   initializeRng,
+  refillMarket,
 } from '../src/engine/gameState';
 import { resolveEffect, resolveEffects } from '../src/engine/effectResolver';
 import {
   attackVillainWithAmount,
   buyCard,
+  completeDarkArtsPhase,
   endTurn,
   playAllCards,
   playCard,
@@ -16,7 +19,13 @@ import {
   setupGame,
   startTurn,
 } from '../src/engine/turnLogic';
-import { buildTestState } from './helpers/testGameState';
+import { addMarketCard, buildTestState } from './helpers/testGameState';
+
+function faceUpMarketCardIds(state: ReturnType<typeof createInitialGameState>): string[] {
+  return state.market.availableCards
+    .filter(Boolean)
+    .map((instanceId) => getCardInstance(state, instanceId)?.cardId ?? '');
+}
 
 function buildCleanupState() {
   const state = createInitialGameState();
@@ -29,6 +38,7 @@ function buildCleanupState() {
     maxHealth: 10,
     attackTokens: 0,
     moneyTokens: 0,
+    moneyTokensSpentThisTurn: 0,
     deck: [],
     hand: [],
     discard: [],
@@ -45,6 +55,14 @@ function buildCleanupState() {
     healAmountThisTurn: 0,
     attackedCreatureThisTurn: false,
     destroyedHorcruxIds: [],
+    patronusId: '',
+    patronusUsedThisTurn: false,
+    patronusCharges: 0,
+    patronusShield: false,
+    charmUsedThisTurn: false,
+    gatheredIngredients: [],
+    darkArtsPotionId: null,
+    villainsAttackedThisTurn: {},
   };
   state.players.harry = player;
   state.currentPlayerId = 'harry';
@@ -52,6 +70,7 @@ function buildCleanupState() {
   state.villainDeck = ['draco'];
   state.darkArtsDeck = [];
   state.market.availableCards = ['', '', '', '', '', ''];
+  state.marketSpaces = 6;
   state.currentLocation = {
     locationId: 'castlegates',
     currentControl: 0,
@@ -326,6 +345,7 @@ describe('Dark Arts lifecycle', () => {
     state.darkArtsDeck = ['expulso', 'flipendo', 'tarantallegra'];
     state.darkArtsDiscard = [];
     startTurn(state);
+    completeDarkArtsPhase(state);
     expect(state.darkArtsPlayedThisTurn).toEqual(['expulso', 'flipendo', 'tarantallegra']);
     expect(state.darkArtsDiscard).toEqual(['expulso', 'flipendo', 'tarantallegra']);
     expect(state.darkArtsDeck).toEqual([]);
@@ -337,11 +357,13 @@ describe('Dark Arts lifecycle', () => {
     state.darkArtsDeck = ['expulso', 'flipendo'];
     state.currentPlayerId = 'harry';
     startTurn(state);
+    completeDarkArtsPhase(state);
     expect(state.darkArtsPlayedThisTurn).toEqual(['expulso']);
 
     state.currentPlayerId = 'hermione';
     state.darkArtsDeck = ['flipendo'];
     startTurn(state);
+    completeDarkArtsPhase(state);
     expect(state.darkArtsPlayedThisTurn).toEqual(['flipendo']);
     expect(state.darkArtsDiscard).toContain('expulso');
   });
@@ -352,8 +374,48 @@ describe('Dark Arts lifecycle', () => {
     state.darkArtsDeck = ['crucio', 'expulso'];
     state.darkArtsDiscard = [];
     startTurn(state);
+    completeDarkArtsPhase(state);
     expect(state.darkArtsPlayedThisTurn).toEqual(['crucio', 'expulso']);
     expect(state.darkArtsDiscard).toEqual(['crucio', 'expulso']);
+  });
+});
+
+describe('market face-up uniqueness', () => {
+  it('setup has no duplicate card types in face-up market', () => {
+    for (const seed of [1, 42, 99, 12345]) {
+      const state = createInitialGameState();
+      setupGame(state, 1, ['harry'], seed);
+      const cardIds = faceUpMarketCardIds(state);
+      expect(new Set(cardIds).size).toBe(cardIds.length);
+    }
+  });
+
+  it('refill leaves slot empty when deck only has duplicates of face-up cards', () => {
+    const state = buildTestState();
+    addMarketCard(state, 0, 'reparo');
+    const reparoA = createCardInstance(state, 'reparo');
+    const reparoB = createCardInstance(state, 'reparo');
+    reparoA.zone = 'market';
+    reparoB.zone = 'market';
+    state.market.deck = [reparoA.instanceId, reparoB.instanceId];
+    state.market.availableCards = [state.market.availableCards[0]!, '', '', '', '', ''];
+    refillMarket(state);
+    expect(state.market.availableCards[1]).toBe('');
+    expect(state.market.deck).toHaveLength(2);
+  });
+
+  it('refill skips duplicate and reveals next distinct card', () => {
+    const state = buildTestState();
+    addMarketCard(state, 0, 'reparo');
+    const reparoDup = createCardInstance(state, 'reparo');
+    const incendio = createCardInstance(state, 'incendio');
+    reparoDup.zone = 'market';
+    incendio.zone = 'market';
+    state.market.deck = [reparoDup.instanceId, incendio.instanceId];
+    state.market.availableCards = [state.market.availableCards[0]!, '', '', '', '', ''];
+    refillMarket(state);
+    expect(getCardInstance(state, state.market.availableCards[1]!)?.cardId).toBe('incendio');
+    expect(state.market.deck).toEqual([reparoDup.instanceId]);
   });
 });
 
@@ -364,7 +426,20 @@ describe('start_game smoke', () => {
     expect(state.currentPlayerId).toBe('harry');
     expect(state.players.harry?.hand.length).toBeGreaterThan(0);
     expect(state.activeVillains.length).toBe(1);
-    expect(state.market.availableCards.filter(Boolean).length).toBe(6);
+    expect(state.marketSpaces).toBe(4);
+    expect(state.market.availableCards.length).toBe(4);
+    expect(state.market.availableCards.filter(Boolean).length).toBe(4);
+    expect(new Set(faceUpMarketCardIds(state)).size).toBe(4);
+  });
+
+  it('starts at location 1 of the campaign stack (ordered, not shuffled)', () => {
+    for (const seed of [1, 42, 99, 12345]) {
+      const state = createInitialGameState();
+      setupGame(state, 1, ['harry'], seed);
+      expect(state.currentLocation?.locationId).toBe('castlegates');
+      expect(state.locationDeck).toEqual(['hagridshut', 'greathall']);
+      expect(state.locationDiscard).toEqual([]);
+    }
   });
 });
 

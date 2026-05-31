@@ -5,7 +5,22 @@ import villains from '@data/villains/villains.json';
 import proficiencies from '@data/heroes/proficiencies.json';
 import heroes from '@data/heroes/heroes.json';
 import houseDice from '@data/heroes/house_dice.json';
-import type { EffectData, CardDefinition, HeroDefinition, ProficiencyDefinition, VillainDefinition } from './types';
+import encountersData from '@data/encounters/encounters.json';
+import creatureDieData from '@data/creature_die.json';
+import patronusData from '@data/patronus/patronus.json';
+import potionsData from '@data/potions/potions.json';
+import charmsData from '@data/charms/charms.json';
+import type {
+  EffectData,
+  CardDefinition,
+  HeroDefinition,
+  ProficiencyDefinition,
+  VillainDefinition,
+  EncounterDefinition,
+  PatronusDefinition,
+  PotionDefinition,
+  CharmDefinition,
+} from './types';
 import { HERO_SUPPORTED_EFFECT_TYPES, HERO_SUPPORTED_TRIGGERS } from './heroAbilities';
 import {
   PROFICIENCY_PASSIVE_EFFECT_TYPES,
@@ -182,16 +197,8 @@ export function collectVillainDeathEffectTypes(): Set<string> {
 }
 
 export function unknownVillainEffectTypes(): string[] {
-  const known = new Set([
-    ...VILLAIN_SUPPORTED_EFFECT_TYPES,
-    ...VILLAIN_UNSUPPORTED_EFFECT_TYPES,
-  ]);
-  return [
-    ...new Set([
-      ...collectVillainOngoingEffectTypes(),
-      ...collectVillainDeathEffectTypes(),
-    ]),
-  ]
+  const known = new Set([...VILLAIN_SUPPORTED_EFFECT_TYPES, ...VILLAIN_UNSUPPORTED_EFFECT_TYPES]);
+  return [...new Set([...collectVillainOngoingEffectTypes(), ...collectVillainDeathEffectTypes()])]
     .filter((t) => !known.has(t))
     .sort();
 }
@@ -265,7 +272,9 @@ export function unknownProficiencyEffectTypes(): string[] {
 }
 
 export function unknownProficiencyTriggers(): string[] {
-  return [...collectProficiencyTriggers()].filter((t) => !PROFICIENCY_SUPPORTED_TRIGGERS.has(t)).sort();
+  return [...collectProficiencyTriggers()]
+    .filter((t) => !PROFICIENCY_SUPPORTED_TRIGGERS.has(t))
+    .sort();
 }
 
 const HOUSE_DICE_SUPPORTED_EFFECT_TYPES = new Set([
@@ -297,10 +306,7 @@ export function unknownHouseDiceFaceEffectTypes(): string[] {
 export const HORCRUX_UNSUPPORTED_EFFECT_TYPES = new Set<string>([]);
 
 export function unknownHorcruxEffectTypes(): string[] {
-  const known = new Set([
-    ...HORCRUX_SUPPORTED_EFFECT_TYPES,
-    ...HORCRUX_UNSUPPORTED_EFFECT_TYPES,
-  ]);
+  const known = new Set([...HORCRUX_SUPPORTED_EFFECT_TYPES, ...HORCRUX_UNSUPPORTED_EFFECT_TYPES]);
   return [...collectHorcruxEffectTypes()].filter((t) => !known.has(t)).sort();
 }
 
@@ -321,3 +327,163 @@ export {
   collectHorcruxOngoingTriggers,
   collectHorcruxRewardTriggers,
 } from './horcruxes';
+
+/** Effect types used in encounter effects and rewards. */
+export const ENCOUNTER_SUPPORTED_EFFECT_TYPES = new Set([
+  'encounter_limit_hand_draw',
+  'encounter_on_control_added',
+  'encounter_on_creature_defeated',
+  'encounter_on_villain_defeated',
+  'encounter_on_card_played',
+  'encounter_on_dice_rolled',
+  // Reward effect types (resolved through the main resolver)
+  'gain_attack',
+  'gain_influence',
+  'draw_cards',
+  'heal',
+  'remove_location_control',
+  'roll_creature_die',
+  'gain_patronus_charge',
+  'multi_effect',
+  'none',
+]);
+
+/** Completion condition types used in encounter data. */
+export const ENCOUNTER_SUPPORTED_CONDITION_TYPES = new Set([
+  'play_even_cost_cards',
+  'defeat_creatures',
+  'defeat_villains_and_creatures',
+  'acquire_cards',
+  'play_card_types',
+  'roll_dice_total',
+  'spend_influence',
+  'remove_control_total',
+]);
+
+export function collectEncounterEffectTypes(): Set<string> {
+  const types = new Set<string>();
+  for (const enc of Object.values(encountersData as Record<string, EncounterDefinition>)) {
+    if (enc.effect) walkEffect(enc.effect, types);
+    walkEffect(enc.reward, types);
+  }
+  return types;
+}
+
+export function collectEncounterConditionTypes(): Set<string> {
+  const types = new Set<string>();
+  for (const enc of Object.values(encountersData as Record<string, EncounterDefinition>)) {
+    if (enc.completion_condition?.type) types.add(enc.completion_condition.type);
+  }
+  return types;
+}
+
+export function unknownEncounterEffectTypes(): string[] {
+  const known = new Set([
+    ...ENCOUNTER_SUPPORTED_EFFECT_TYPES,
+    ...CARD_DARK_ARTS_SUPPORTED_EFFECT_TYPES,
+    ...VILLAIN_SUPPORTED_EFFECT_TYPES,
+  ]);
+  return [...collectEncounterEffectTypes()].filter((t) => !known.has(t)).sort();
+}
+
+export function unknownEncounterConditionTypes(): string[] {
+  return [...collectEncounterConditionTypes()]
+    .filter((t) => !ENCOUNTER_SUPPORTED_CONDITION_TYPES.has(t))
+    .sort();
+}
+
+export const PATRONUS_SUPPORTED_EFFECT_TYPES = new Set([
+  'patronus_protect',
+  'roll_house_dice',
+  'draw_cards',
+  'gain_influence',
+  'gain_attack',
+  'heal',
+]);
+
+export function collectPatronusEffectTypes(): Set<string> {
+  const types = new Set<string>();
+  for (const p of Object.values(patronusData as Record<string, PatronusDefinition>)) {
+    for (const effect of p.effects ?? []) walkEffect(effect, types);
+  }
+  return types;
+}
+
+export function unknownPatronusEffectTypes(): string[] {
+  const known = new Set([
+    ...PATRONUS_SUPPORTED_EFFECT_TYPES,
+    ...CARD_DARK_ARTS_SUPPORTED_EFFECT_TYPES,
+  ]);
+  return [...collectPatronusEffectTypes()].filter((t) => !known.has(t)).sort();
+}
+
+export const CREATURE_DIE_SUPPORTED_EFFECT_TYPES = new Set([
+  'heal',
+  'gain_attack',
+  'gain_influence',
+  'draw_cards',
+  'remove_location_control',
+]);
+
+export function collectCreatureDieEffectTypes(): Set<string> {
+  const types = new Set<string>();
+  for (const die of Object.values(
+    creatureDieData as Record<string, { faces: { effect: EffectData }[] }>,
+  )) {
+    for (const face of die.faces) walkEffect(face.effect, types);
+  }
+  return types;
+}
+
+export function unknownCreatureDieEffectTypes(): string[] {
+  return [...collectCreatureDieEffectTypes()]
+    .filter((t) => !CREATURE_DIE_SUPPORTED_EFFECT_TYPES.has(t))
+    .sort();
+}
+
+export const POTION_SUPPORTED_EFFECT_TYPES = new Set([
+  'choose_one',
+  'multi_effect',
+  'heal',
+  'draw_cards',
+  'gain_attack',
+  'gain_influence',
+]);
+
+export function collectPotionEffectTypes(): Set<string> {
+  const types = new Set<string>();
+  for (const potion of Object.values(potionsData as Record<string, PotionDefinition>)) {
+    walkEffect(potion.effect, types);
+    walkEffect(potion.banish_effect, types);
+  }
+  return types;
+}
+
+export function unknownPotionEffectTypes(): string[] {
+  const known = new Set([
+    ...POTION_SUPPORTED_EFFECT_TYPES,
+    ...CARD_DARK_ARTS_SUPPORTED_EFFECT_TYPES,
+  ]);
+  return [...collectPotionEffectTypes()].filter((t) => !known.has(t)).sort();
+}
+
+export const CHARM_SUPPORTED_EFFECT_TYPES = new Set([
+  'gain_influence',
+  'gain_attack',
+  'heal',
+  'draw_cards',
+]);
+
+export function collectCharmEffectTypes(): Set<string> {
+  const types = new Set<string>();
+  for (const charm of Object.values(charmsData as Record<string, CharmDefinition>)) {
+    for (const tier of charm.tiers) {
+      for (const effect of tier.effects) walkEffect(effect, types);
+    }
+  }
+  return types;
+}
+
+export function unknownCharmEffectTypes(): string[] {
+  return [...collectCharmEffectTypes()].filter((t) => !CHARM_SUPPORTED_EFFECT_TYPES.has(t)).sort();
+}

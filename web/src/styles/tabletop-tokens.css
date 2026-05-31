@@ -1,0 +1,39 @@
+/* Hogwarts Battle tabletop visual tokens — keep in sync with docs/mockups/tabletop-tokens.css (imports this file) */
+:root {
+  --table-edge: #0a0806;
+  --board-parchment: linear-gradient(
+    165deg,
+    #e8dcc4 0%,
+    #d4c4a8 22%,
+    #c9b896 50%,
+    #d0bea0 78%,
+    #e2d2b8 100%
+  );
+  --board-parchment-ink: rgba(48, 32, 24, 0.45);
+  --board-parchment-shadow:
+    inset 0 0 80px rgba(60, 40, 20, 0.12), inset 0 1px 0 rgba(255, 248, 230, 0.35);
+  --player-mat: linear-gradient(180deg, #2a2420 0%, #1e1a17 48%, #161310 100%);
+  --player-mat-ink: rgba(255, 235, 200, 0.08);
+  --mat-ink: rgba(40, 28, 20, 0.55);
+  --mat-dash: rgba(40, 28, 20, 0.35);
+  --ghost-opacity: 0.14;
+  --chrome-display: 'Cinzel', 'Palatino Linotype', serif;
+  --chrome-ui: 'Segoe UI', system-ui, sans-serif;
+  --plaque-play: linear-gradient(180deg, #2a5a32, #1a3820);
+  --plaque-end: linear-gradient(180deg, #9a2828, #601818);
+  --token-skull: #6a6560;
+  --token-skull-filled: #8a8078;
+  --token-lightning: #e8c030;
+  --token-coin: #b8863a;
+  --token-heart: #c9282f;
+  --felt: #0e0c10;
+  --gold: #8b6914;
+  --gold-bright: #c9a227;
+  --text: #f4edd8;
+  --text-ink: #2a1e14;
+  --muted: #6a5f54;
+  --hp: #3d9e5a;
+  --atk: #c9282f;
+  --atk-hot: #ff5050;
+  --gal: #b8863a;
+}

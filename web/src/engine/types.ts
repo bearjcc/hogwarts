@@ -23,6 +23,7 @@ export interface PlayerState {
   maxHealth: number;
   attackTokens: number;
   moneyTokens: number;
+  moneyTokensSpentThisTurn: number;
   deck: string[];
   hand: string[];
   discard: string[];
@@ -39,6 +40,14 @@ export interface PlayerState {
   healAmountThisTurn: number;
   attackedCreatureThisTurn: boolean;
   destroyedHorcruxIds: string[];
+  patronusId: string;
+  patronusUsedThisTurn: boolean;
+  patronusCharges: number;
+  patronusShield: boolean;
+  charmUsedThisTurn: boolean;
+  gatheredIngredients: IngredientType[];
+  darkArtsPotionId: string | null;
+  villainsAttackedThisTurn: Record<string, number>;
 }
 
 export interface VillainState {
@@ -103,6 +112,57 @@ export interface EffectContext {
   attackAssigned?: number;
   cardCost?: number;
   assignToHorcrux?: boolean;
+  bypassAttackLimit?: boolean;
+  isCleanup?: boolean;
+}
+
+export type IngredientType =
+  | 'bicorn_horn'
+  | 'mandrake_leaf'
+  | 'flobber_worm'
+  | 'hellebore'
+  | 'lacewing'
+  | 'wild';
+
+export interface PotionDefinition {
+  id: string;
+  name: string;
+  set: string[];
+  ingredients: IngredientType[];
+  effect: EffectData;
+  banish_effect: EffectData;
+}
+
+export interface PotionState {
+  potionDeck: string[];
+  revealedPotions: string[];
+  ingredientSupply: IngredientType[];
+  shelfRequirement: 'A' | 'B';
+  potionsInProgress: PotionInProgress[];
+}
+
+export interface PotionInProgress {
+  potionId: string;
+  placedIngredients: IngredientType[];
+}
+
+export interface CharmTier {
+  health_threshold: number;
+  description: string;
+  trigger: string;
+  condition?: Record<string, unknown>;
+  effects: EffectData[];
+}
+
+export interface CharmDefinition {
+  id: string;
+  hero_id: string;
+  name: string;
+  tiers: CharmTier[];
+}
+
+export interface CharmState {
+  activeCharmId: string | null;
 }
 
 export interface HogwartsGameState {
@@ -116,7 +176,9 @@ export interface HogwartsGameState {
   darkArtsDeck: string[];
   darkArtsDiscard: string[];
   darkArtsPlayedThisTurn: string[];
+  darkArtsRemainingToReveal: number;
   market: MarketState;
+  marketSpaces: number;
   currentPlayerId: string;
   turnOrder: string[];
   currentPhase: GamePhase;
@@ -138,6 +200,10 @@ export interface HogwartsGameState {
   healOccurredThisTurn: boolean;
   horcruxState: HorcruxState | null;
   horcruxHealingBlockedThisTurn: boolean;
+  encounterState: EncounterState | null;
+  diceRolledThisTurn: number;
+  potionState: PotionState | null;
+  charmState: CharmState | null;
 }
 
 export type HorcruxSymbol = 'influence' | 'attack' | 'heal' | 'draw';
@@ -190,6 +256,7 @@ export interface VillainDefinition {
   hp: number;
   image: string;
   type?: string;
+  play_before_dark_arts?: boolean;
   ongoing_effect?: EffectData;
   death_effect?: EffectData;
 }
@@ -217,6 +284,7 @@ export interface HeroAbility {
   uses_per_turn?: number;
   condition?: Record<string, unknown>;
   effects: EffectData[];
+  available_from_game?: number;
 }
 
 export interface HeroDefinition {
@@ -247,10 +315,70 @@ export interface CampaignGame {
   villain_pool: string[];
   dark_arts_deck: string[];
   market_card_sets: string[];
+  market_spaces: number;
   location_count: number;
   location_pool: string[];
   hero_ids: string[];
+  proficiency_count?: number;
+  proficiency_pool?: string[];
   special_rules?: string[];
+  encounter_set?: string;
+}
+
+export interface EncounterCompletionCondition {
+  type: string;
+  params?: Record<string, unknown>;
+}
+
+export interface EncounterDefinition {
+  id: string;
+  name: string;
+  set: string[];
+  order: number;
+  associated_creatures?: string[];
+  effect?: EffectData;
+  completion_condition: EncounterCompletionCondition;
+  reward: EffectData;
+  description?: string;
+}
+
+export interface EncounterState {
+  encounterDeck: string[];
+  activeEncounterId: string | null;
+  completedEncounterIds: string[];
+  progress: Record<string, number>;
+  controlRemovedThisTurn: number;
+  creaturesDefeatedThisTurn: number;
+  villainsDefeatedThisTurn: number;
+  cardsAcquiredThisTurn: number;
+  influenceSpentThisTurn: number;
+  evenCostCardsPlayedThisTurn: number;
+  spellsPlayedThisTurn: number;
+  itemsPlayedThisTurn: number;
+  alliesPlayedThisTurn: number;
+}
+
+export interface CreatureDieDefinition {
+  id: string;
+  name: string;
+  faces: CreatureDieFace[];
+}
+
+export interface CreatureDieFace {
+  face: number;
+  symbol: string;
+  effect: EffectData;
+  description?: string;
+}
+
+export interface PatronusDefinition {
+  id: string;
+  name: string;
+  hero_id: string;
+  description?: string;
+  trigger: string;
+  uses_per_turn?: number;
+  effects: EffectData[];
 }
 
 export function createEmptyPlayer(heroId: string, name: string): PlayerState {
@@ -262,6 +390,7 @@ export function createEmptyPlayer(heroId: string, name: string): PlayerState {
     maxHealth: 10,
     attackTokens: 0,
     moneyTokens: 0,
+    moneyTokensSpentThisTurn: 0,
     deck: [],
     hand: [],
     discard: [],
@@ -278,6 +407,14 @@ export function createEmptyPlayer(heroId: string, name: string): PlayerState {
     healAmountThisTurn: 0,
     attackedCreatureThisTurn: false,
     destroyedHorcruxIds: [],
+    patronusId: '',
+    patronusUsedThisTurn: false,
+    patronusCharges: 0,
+    patronusShield: false,
+    charmUsedThisTurn: false,
+    gatheredIngredients: [],
+    darkArtsPotionId: null,
+    villainsAttackedThisTurn: {},
   };
 }
 
@@ -293,7 +430,9 @@ export function createInitialGameState(): HogwartsGameState {
     darkArtsDeck: [],
     darkArtsDiscard: [],
     darkArtsPlayedThisTurn: [],
-    market: { availableCards: ['', '', '', '', '', ''], deck: [] },
+    darkArtsRemainingToReveal: 0,
+    market: { availableCards: [], deck: [] },
+    marketSpaces: 6,
     currentPlayerId: '',
     turnOrder: [],
     currentPhase: 'SETUP',
@@ -315,5 +454,9 @@ export function createInitialGameState(): HogwartsGameState {
     healOccurredThisTurn: false,
     horcruxState: null,
     horcruxHealingBlockedThisTurn: false,
+    encounterState: null,
+    diceRolledThisTurn: 0,
+    potionState: null,
+    charmState: null,
   };
 }
